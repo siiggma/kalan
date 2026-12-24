@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "kalan"
+version = "0.1.0"
+description = "Moteur de lecture de documents de Colibri Document"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy==2.5.5",
+    "onnxruntime==1.32.0",
+    "opencv-python-headless==5.1.0.95",
+    "openvino==2026.5.1",
+    "pillow==13.0.0",
+    "psutil==7.2.2",
+    "pydantic==2.14.4",
+    "pypdfium2==5.16.0",
+    "rapidocr==3.10.1",
+]
+
+[project.scripts]
+kalan = "kalan.commandes:principal"
+
+[dependency-groups]
+dev = [
+    "mypy==2.5.0",
+    "openpyxl==3.1.5",
+    "pytest==9.2.0",
+    "python-docx==1.2.0",
+    "reportlab==5.2.0",
+    "ruff==0.17.8",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+# Les textes sont en français : apostrophes et tirets typographiques sont voulus.
+ignore = ["RUF001", "RUF002", "RUF003", "SIM905"]
+
+[tool.mypy]
+packages = ["kalan"]
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["rapidocr.*", "pypdfium2.*", "openvino.*", "onnxruntime.*", "psutil.*"]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]

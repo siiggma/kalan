@@ -1,0 +1,157 @@
+"""Point d'entrée unique de Kalan."""
+
+import hashlib
+import queue
+import tempfile
+from collections.abc import Callable, Generator, Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from itertools import batched
+from pathlib import Path
+
+from kalan import langue, profils
+from kalan.erreurs import CodeErreur, ErreurKalan
+from kalan.lecture import bureautique, images, nettoyage, pdf
+from kalan.lecture.formats import Format, Limites, verifier
+from kalan.lecture.pdf import PageSource
+from kalan.modeles import Document, ErreurPage, Mot, Page
+from kalan.ocr import Image, MoteurOcr
+from kalan.ocr.ppocr import PpOcr
+
+LANGUES = ("fr", "en")
+_SCORE_FLOU = 0.75
+
+
+class Kalan:
+    def __init__(
+        self,
+        profil: str = "auto",
+        langues: Sequence[str] = LANGUES,
+        limites: Limites | None = None,
+        ocr: Callable[[profils.Profil], MoteurOcr] = PpOcr,
+    ) -> None:
+        inconnues = set(langues) - set(LANGUES)
+        if inconnues:
+            raise ValueError(f"Langue non prise en charge : {', '.join(sorted(inconnues))}")
+        self.profil = profils.choisir(profil)
+        self.langues = tuple(langues)
+        self.limites = limites or Limites()
+        self._fabrique = ocr
+        self._libres: queue.SimpleQueue[MoteurOcr] = queue.SimpleQueue()
+
+    def lire(self, chemin: str | Path) -> Document:
+        """Lit un fichier. L'original n'est jamais modifié."""
+        chemin = Path(chemin)
+        format_reel = verifier(chemin, self.limites)
+        with chemin.open("rb") as fichier:
+            empreinte = hashlib.file_digest(fichier, "sha256").hexdigest()
+        document = Document(document=empreinte[:16])
+        with (
+            tempfile.TemporaryDirectory(prefix="kalan-", ignore_cleanup_errors=True) as dossier,
+            closing(self._ouvrir(chemin, format_reel, Path(dossier))) as sources,
+        ):
+            document.pages = self._lire_pages(sources, document.avertissements)
+        if format_reel in (Format.EXCEL, Format.EXCEL_ANCIEN):
+            document.avertissements += [
+                f"Page {page.numero} : un nombre est caché, sa colonne est trop étroite"
+                for page in document.pages
+                if any(set(mot.texte) == {"#"} and len(mot.texte) > 1 for mot in page.mots)
+            ]
+        return document
+
+    def _ouvrir(self, chemin: Path, format_reel: Format, dossier: Path) -> Generator[PageSource]:
+        if format_reel is Format.IMAGE:
+            return images.ouvrir(chemin, self.limites)
+        if format_reel.bureautique:
+            chemin = bureautique.convertir(chemin, format_reel, dossier)
+        return pdf.ouvrir(chemin, self.limites)
+
+    def _lire_pages(self, sources: Iterator[PageSource], avertissements: list[str]) -> list[Page]:
+        pages: list[Page] = []
+        largeur = self.profil.pages_en_parallele
+        with ThreadPoolExecutor(largeur) as fils:
+            # Les pages sont préparées par petits groupes, pour borner la mémoire.
+            for groupe in batched(sources, largeur, strict=False):
+                for source, page in zip(groupe, fils.map(self._lire_page, groupe), strict=True):
+                    pages.append(page)
+                    if source.texte_invisible:
+                        avertissements.append(
+                            f"Page {page.numero} : le texte vient d'un OCR fait avant Kalan"
+                        )
+        return pages
+
+    def _lire_page(self, source: PageSource) -> Page:
+        page = Page(numero=source.numero, largeur=source.largeur, hauteur=source.hauteur)
+        if source.erreur:
+            return _illisible(page, source.erreur)
+        if source.mots is not None:
+            page.source = "texte"
+            page.mots = [
+                Mot(id=_id(page, i), texte=m.texte, position=m.position, score=None)
+                for i, m in enumerate(source.mots, 1)
+            ]
+        elif source.image is not None:
+            self._lire_image(page, source.image)
+        page.langue = langue.reconnaitre((m.texte for m in page.mots), self.langues)
+        return page
+
+    def _lire_image(self, page: Page, image: Image) -> None:
+        page.source = "ocr"
+        if nettoyage.est_vide(image):
+            _illisible(page, "Page vide")
+            return
+        ocr = self._emprunter()
+        try:
+            prete = nettoyage.preparer(image, ocr)
+            lus = ocr.lire(prete.image)
+        finally:
+            self._libres.put(ocr)
+        page.modele = ocr.nom
+        page.rotation = prete.rotation
+        hauteur, largeur = prete.image.shape[:2]
+        points_par_pixel = page.largeur / image.shape[1]
+        page.largeur = round(largeur * points_par_pixel, 2)
+        page.hauteur = round(hauteur * points_par_pixel, 2)
+        for i, lu in enumerate(lus, 1):
+            g, h, d, b = lu.boite
+            position = (
+                _fraction(g / largeur),
+                _fraction(h / hauteur),
+                _fraction(d / largeur),
+                _fraction(b / hauteur),
+            )
+            page.mots.append(
+                Mot(id=_id(page, i), texte=lu.texte, position=position, score=round(lu.score, 4))
+            )
+        if not lus:
+            _illisible(page, "Aucun texte trouvé")
+        elif prete.nettete < nettoyage.SEUIL_NETTETE and _score_moyen(page) < _SCORE_FLOU:
+            # Les mots sont gardés : ils peuvent aider la personne qui vérifie.
+            _illisible(page, "Scan trop flou")
+
+    def _emprunter(self) -> MoteurOcr:
+        """Un moteur par page en cours. Le premier n'est chargé que s'il faut un OCR."""
+        try:
+            return self._libres.get_nowait()
+        except queue.Empty:
+            return self._fabrique(self.profil)
+
+
+def _id(page: Page, rang: int) -> str:
+    return f"p{page.numero}m{rang}"
+
+
+def _fraction(valeur: float) -> float:
+    return round(min(1.0, max(0.0, valeur)), 5)
+
+
+def _illisible(page: Page, message: str) -> Page:
+    page.erreur = ErreurPage(code=CodeErreur.PAGE_ILLISIBLE, message=message)
+    return page
+
+
+def _score_moyen(page: Page) -> float:
+    return sum(m.score or 0.0 for m in page.mots) / len(page.mots)
+
+
+__all__ = ["ErreurKalan", "Kalan"]
