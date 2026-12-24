@@ -51,6 +51,22 @@ compte aussi les erreurs que rien n'a signalées.
 Un script JavaScript tourne dans un processus à part, sans fichier ni réseau, pendant une seconde et
 avec 64 Mo au plus. `montant.plus`, `moins`, `fois` et `comparer` calculent sans arrondi.
 
+## Champs écrits à la main
+
+Mettre `"manuscrit": true` sur le champ. Kalan trouve le libellé imprimé, serre la zone autour de
+l'écriture, puis la donne à un modèle :
+
+```python
+from kalan.manuscrit.glm import GlmOcr
+
+with GlmOcr(programme, modele, vision) as glm:
+    document = moteur.lire_manuscrit(document, type_attendu, image_de_la_page, glm)
+```
+
+`programme` est le `llama-server` de llama.cpp. `modele` et `vision` sont les deux fichiers GGUF de
+GLM-OCR. Le modèle tourne sur ce poste, dans un processus à part, et rend sa mémoire à la fin. Une
+personne vérifie toujours un document qui contient un champ manuscrit.
+
 Le profil est choisi d'après la machine. On peut l'imposer avec `--profil cpu_8go`, `cpu_16go` ou `gpu`. Le profil `gpu` demande `onnxruntime-gpu` ; il n'a pas encore été essayé.
 
 Si LibreOffice n'est pas trouvé, indiquer son chemin dans la variable `KALAN_SOFFICE`.
@@ -66,7 +82,8 @@ uv run pytest
 
 ## Limites connues
 
-- Le manuscrit n'est ni reconnu, ni signalé : `manuscrit` reste vide.
+- GLM-OCR n'a pas encore été essayé avec son vrai modèle : ni qualité, ni vitesse mesurée.
+- Le manuscrit n'est cherché que dans les champs déclarés manuscrits, pas dans toute la page.
 - Le type et les champs viennent de règles seulement. GLiNER n'est pas encore intégré.
 - Les scores des règles sont choisis à la main. Ils ne disent pas encore une probabilité.
 - Le seuil de flou est une valeur de départ, à régler avec de vrais scans.

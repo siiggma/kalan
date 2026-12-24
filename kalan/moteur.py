@@ -18,6 +18,9 @@ from kalan.erreurs import CodeErreur, ErreurKalan
 from kalan.lecture import bureautique, images, nettoyage, pdf
 from kalan.lecture.formats import Format, Limites, verifier
 from kalan.lecture.pdf import PageSource
+from kalan.manuscrit import LecteurManuscrit
+from kalan.manuscrit import lecture as manuscrit
+from kalan.manuscrit.lecture import ImagePage
 from kalan.modeles import Document, ErreurPage, Mot, Page
 from kalan.ocr import Image, MoteurOcr
 from kalan.ocr.ppocr import PpOcr
@@ -77,6 +80,16 @@ class Kalan:
     ) -> Document:
         """Reconnaît le type, extrait les champs et les contrôle."""
         return analyse.analyser(document, types, type_impose, contexte)
+
+    def lire_manuscrit(
+        self,
+        document: Document,
+        attendu: TypeAttendu,
+        image: ImagePage,
+        lecteur: LecteurManuscrit,
+    ) -> Document:
+        """Lit les champs écrits à la main d'un document déjà analysé."""
+        return manuscrit.lire(document, attendu, image, lecteur)
 
     def _ouvrir(
         self, chemin: Path, format_reel: Format, dossier: Path, montrer: bool

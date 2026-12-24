@@ -30,7 +30,7 @@ def chercher(document: Document, attendu: TypeAttendu | None) -> list[Doute]:
         for c in document.controles
         if c.gravite == "bloquant"
     ]
-    if any(m.manuscrit for p in document.pages for m in p.mots):
+    if attendu.avec_manuscrit or any(m.manuscrit for p in document.pages for m in p.mots):
         doutes.append(Doute("Le document contient du manuscrit"))
     if attendu.toujours_verifier:
         doutes.append(Doute("Ce type est toujours vérifié par une personne"))
@@ -38,6 +38,8 @@ def chercher(document: Document, attendu: TypeAttendu | None) -> list[Doute]:
 
 
 def _sur_un_champ(champ: ChampAttendu, lu: Champ) -> str | None:
+    if champ.manuscrit and lu.origine == "recuperation" and (lu.valeur or lu.texte_lu):
+        return lu.raison or "écrit à la main, à confirmer"
     if lu.valeur is None:
         # Un champ facultatif absent est normal. Un texte lu mais refusé ne l'est pas.
         return lu.raison or "valeur absente" if champ.obligatoire or lu.texte_lu else None

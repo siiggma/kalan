@@ -39,6 +39,8 @@ class ChampAttendu(_Partie):
     options: list[Court] = Field(default=[], max_length=500)
     """Valeurs possibles d'une liste."""
     obligatoire: bool = False
+    manuscrit: bool = False
+    """Écrit à la main : lu à part, puis toujours vérifié par une personne."""
     seuil: float = Field(default=0.9, ge=0, le=1)
 
 
@@ -115,3 +117,7 @@ class TypeAttendu(_Partie):
 
     def champ(self, cle: str) -> ChampAttendu | None:
         return next((c for c in self.champs if c.cle == cle), None)
+
+    @property
+    def avec_manuscrit(self) -> bool:
+        return any(c.manuscrit for c in self.champs)

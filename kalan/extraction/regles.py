@@ -19,6 +19,7 @@ _A_DROITE, _EN_DESSOUS = 0.95, 0.85
 _LIBELLE_MAL_LU = 0.8
 _DOUTE = 0.5
 _LIGNES_DESSOUS = 2
+A_LIRE = "Champ écrit à la main, pas encore lu"
 _DELAI = 0.5
 """Secondes. Une expression mal écrite peut demander un temps presque infini."""
 
@@ -34,7 +35,7 @@ _LIAISON = re.compile(r"(?:[\s:=.–—_*]|-(?!\d))*")
 
 
 @dataclass(frozen=True)
-class _Libelle:
+class Libelle:
     ligne: int
     debut: int
     fin: int
@@ -61,11 +62,13 @@ class ExtracteurRegles:
         trouves: dict[str, list[_Candidat]] = {c.cle: [] for c in attendu.champs}
         vus: set[str] = set()
         for page, contenu in lues:
-            libelles = list(_chercher_libelles(contenu, attendu.champs))
+            libelles = list(chercher_libelles(contenu, attendu.champs))
             for libelle in libelles:
                 vus.add(libelle.champ)
                 champ = attendu.champ(libelle.champ)
                 assert champ is not None
+                if champ.manuscrit:
+                    continue
                 candidat = _lire_valeur(page, contenu, libelle, libelles, champ)
                 if candidat:
                     trouves[champ.cle].append(candidat)
@@ -74,7 +77,9 @@ class ExtracteurRegles:
     def _conclure(self, champ: ChampAttendu, candidats: list[_Candidat], vu: bool) -> Champ:
         raison: str | None
         if not candidats:
-            if not champ.libelles:
+            if champ.manuscrit:
+                raison = A_LIRE
+            elif not champ.libelles:
                 raison = "Aucun libellé n'est réglé pour ce champ"
             else:
                 raison = "Aucune valeur près du libellé" if vu else "Libellé introuvable"
@@ -105,20 +110,20 @@ class ExtracteurRegles:
         )
 
 
-def _chercher_libelles(
+def chercher_libelles(
     contenu: Sequence[Ligne], champs: Sequence[ChampAttendu]
-) -> Iterator[_Libelle]:
+) -> Iterator[Libelle]:
     """Le libellé le plus long gagne : « Date » ne prend pas la place de « Date d'échéance »."""
     for numero, ligne in enumerate(contenu):
         mots = [(m.start(), m.end()) for m in re.finditer(r"[^\W_]+", ligne.simple)]
         possibles = [
-            _Libelle(numero, debut, fin, champ.cle, rang, exact)
+            Libelle(numero, debut, fin, champ.cle, rang, exact)
             for champ in champs
             for rang, libelle in enumerate(champ.libelles)
             for debut, fin, exact in _occurrences(ligne.simple, mots, simplifier(libelle))
         ]
         possibles.sort(key=lambda x: (x.debut - x.fin, not x.exact, x.rang))
-        pris: list[_Libelle] = []
+        pris: list[Libelle] = []
         for possible in possibles:
             if all(possible.fin <= p.debut or possible.debut >= p.fin for p in pris):
                 pris.append(possible)
@@ -141,8 +146,8 @@ def _occurrences(
 def _lire_valeur(
     page: Page,
     contenu: Sequence[Ligne],
-    libelle: _Libelle,
-    libelles: Sequence[_Libelle],
+    libelle: Libelle,
+    libelles: Sequence[Libelle],
     champ: ChampAttendu,
 ) -> _Candidat | None:
     ligne = contenu[libelle.ligne]
@@ -167,7 +172,7 @@ def _lire_valeur(
 
 
 def _en_dessous(
-    page: Page, contenu: Sequence[Ligne], libelle: _Libelle, libelles: Sequence[_Libelle]
+    page: Page, contenu: Sequence[Ligne], libelle: Libelle, libelles: Sequence[Libelle]
 ) -> Ligne | None:
     """Mots placés sous le libellé, dans la même colonne."""
     porteurs = contenu[libelle.ligne].mots(libelle.debut, libelle.fin)
@@ -232,7 +237,7 @@ def _valeur(
             valeur = normaliser(champ.genre, texte, champ.options)
     except ValeurRefusee as refus:
         return _Candidat(texte, None, mots, 0, rang, str(refus))
-    if champ.forme and not _respecte(champ.forme, valeur):
+    if champ.forme and not respecte(champ.forme, valeur):
         return _Candidat(texte, None, mots, 0, rang, "La valeur lue n'a pas la forme attendue")
     return _Candidat(texte, valeur, mots, min(score, _DOUTE) if raison else score, rang, raison)
 
@@ -272,7 +277,7 @@ def _reperer(ligne: Ligne, debut: int, fin: int, champ: ChampAttendu) -> tuple[i
     return None
 
 
-def _respecte(motif: str, valeur: str) -> bool:
+def respecte(motif: str, valeur: str) -> bool:
     try:
         return regex.fullmatch(motif, valeur, timeout=_DELAI) is not None
     except TimeoutError:
