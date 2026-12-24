@@ -52,6 +52,21 @@ def test_excel_sans_valeur_coupee(tmp_path: Path) -> None:
     assert document.avertissements == []
 
 
+def test_tableau_large_sur_une_seule_page(tmp_path: Path) -> None:
+    classeur = openpyxl.Workbook()
+    feuille = classeur.active
+    feuille.sheet_properties.tabColor = "FF0000"
+    feuille.append([f"Colonne{i}" for i in range(30)])
+    feuille.append(list(range(30)))
+    feuille.oddHeader.center.text = "Titre"
+    chemin = tmp_path / "a.xlsx"
+    classeur.save(chemin)
+    pages = Kalan(profil="cpu_8go").lire(chemin).pages
+    assert len(pages) == 1
+    textes = [m.texte for m in pages[0].mots]
+    assert [t for t in textes if t.startswith("Colonne")] == [f"Colonne{i}" for i in range(30)]
+
+
 def test_ancien_excel(tmp_path: Path) -> None:
     source = _classeur(tmp_path / "a.xlsx")
     logiciel = trouver_libreoffice()

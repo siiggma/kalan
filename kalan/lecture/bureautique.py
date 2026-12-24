@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 from kalan.erreurs import CodeErreur, ErreurKalan
-from kalan.lecture import colonnes
+from kalan.lecture import classeur
 from kalan.lecture.formats import Format
 
 _DELAI = 120
@@ -58,13 +58,13 @@ def convertir(chemin: Path, format_reel: Format, dossier: Path) -> Path:
     if format_reel is Format.EXCEL_ANCIEN:
         source = _lancer(logiciel, profil, source, "xlsx")
     if source.suffix == ".xlsx":
-        large = dossier / "elargi" / "document.xlsx"
-        large.parent.mkdir()
+        prepare = dossier / "prepare" / "document.xlsx"
+        prepare.parent.mkdir()
         try:
-            colonnes.elargir(source, large)
+            classeur.preparer(source, prepare)
         except (ET.ParseError, KeyError, ValueError, zipfile.BadZipFile) as erreur:
             raise ErreurKalan(CodeErreur.FICHIER_ENDOMMAGE, "Classeur illisible") from erreur
-        source = large
+        source = prepare
     return _lancer(logiciel, profil, source, "pdf")
 
 

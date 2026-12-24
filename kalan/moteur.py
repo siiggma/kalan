@@ -71,7 +71,7 @@ class Kalan:
         largeur = self.profil.pages_en_parallele
         with ThreadPoolExecutor(largeur) as fils:
             # Les pages sont préparées par petits groupes, pour borner la mémoire.
-            for groupe in batched(sources, largeur, strict=False):
+            for groupe in batched(sources, largeur):
                 for source, page in zip(groupe, fils.map(self._lire_page, groupe), strict=True):
                     pages.append(page)
                     if source.texte_invisible:
