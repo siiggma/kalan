@@ -164,11 +164,14 @@ def _calcul(regle: Calcul, valeurs: Valeurs) -> str | None:
     return None if abs(ecart) <= regle.tolerance else f"le calcul donne un écart de {ecart:f}"
 
 
-def prouves(attendu: TypeAttendu, valeurs: Valeurs) -> set[str]:
+def prouves(attendu: TypeAttendu, valeurs: Valeurs, proposes: Collection[str] = ()) -> set[str]:
     """Montants confirmés par un calcul juste, comme HT + TVA = TTC.
 
     Une erreur de lecture donnerait un écart. Un terme nul ne prouve rien : HT + 0 = TTC est
     vrai aussi quand le même montant est lu deux fois.
+
+    `proposes` : champs trouvés sans libellé. La somme reste juste si deux d'entre eux sont
+    inversés, donc elle ne les confirme pas.
     """
     trouves: set[str] = set()
     for regle in attendu.controles:
@@ -180,7 +183,9 @@ def prouves(attendu: TypeAttendu, valeurs: Valeurs) -> set[str]:
         if _calcul(regle.model_copy(update={"tolerance": Decimal("0.01")}), valeurs):
             continue
         if all(Decimal(normaliser(GenreChamp.MONTANT, valeurs[c])) for c in cles):
-            trouves |= set(cles)
+            termes = {*regle.plus, *regle.moins}
+            douteux = termes & set(proposes)
+            trouves |= set(cles) - (douteux if len(douteux) > 1 else set())
     return trouves
 
 

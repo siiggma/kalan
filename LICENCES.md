@@ -8,6 +8,7 @@ Relevé du 24 décembre 2026, d'après les fiches des paquets sur PyPI et les fi
 | --- | --- | --- | --- |
 | PP-OCRv6 small, détection et lecture | Texte imprimé | Apache 2.0 | Livré dans `rapidocr` 3.10.1 |
 | ch_ppocr_mobile_v2.0_cls | Sens des lignes | Apache 2.0 | Livré dans `rapidocr` 3.10.1 |
+| GLiNER2.5 multi-v1 (Fastino), version ONNX en 4 bits | Champs sans libellé | Apache 2.0 | Pas dans ce dépôt ; [fichiers ONNX](https://huggingface.co/florian-h05/gliner2.5-multi-v1-onnx-int4) convertis par un tiers à partir du [modèle d'origine](https://huggingface.co/fastino/gliner2.5-multi-v1), à installer à part |
 | GLM-OCR, version compressée | Texte manuscrit | MIT | Pas dans ce dépôt ; [fichiers GGUF](https://huggingface.co/ggml-org/GLM-OCR-GGUF) à installer à part |
 
 La déclaration de licence des modèles est dans le fichier `MODEL_LICENSES.md` du paquet `rapidocr`.
