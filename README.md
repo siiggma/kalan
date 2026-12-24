@@ -102,7 +102,9 @@ uv run pytest
 
 ## Limites connues
 
-- GLM-OCR n'a pas encore été essayé avec son vrai modèle : ni qualité, ni vitesse mesurée.
+- GLM-OCR, mesuré sur 4 cœurs sans GPU et des images publiques : 33 numéros de 6 chiffres exacts sur
+  40, en 1 seconde chacun, et 17 % de signes faux sur 40 lignes de français. Trois numéros faux
+  avaient un score supérieur à 0,9 : une personne doit toujours vérifier. Aucun vrai document essayé.
 - Le manuscrit n'est cherché que dans les champs déclarés manuscrits, pas dans toute la page.
 - Le type et les champs viennent de règles seulement. GLiNER n'est pas encore intégré.
 - Les scores des règles sont choisis à la main. Ils ne disent pas encore une probabilité.
