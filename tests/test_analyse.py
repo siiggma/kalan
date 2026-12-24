@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from kalan import analyse
 from kalan.commandes import principal
 from kalan.controle import doutes, script
-from kalan.controle.regles import Contexte, controler
+from kalan.controle.regles import Contexte, controler, prouves
 from kalan.erreurs import CodeErreur
 from kalan.evaluation import Reponse, evaluer
 from kalan.modeles import Document, ErreurPage, Mot, Page
@@ -418,3 +418,16 @@ def test_controler_ne_charge_aucun_modele() -> None:
     )
     lu = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert lu.stdout.strip() == "[]"
+
+
+@pytest.mark.parametrize(
+    ("valeurs", "attendus"),
+    [
+        ({"ht": "100.00", "tva": "18.00", "ttc": "118.00"}, {"ht", "tva", "ttc"}),
+        ({"ht": "100.00", "tva": "18.00", "ttc": "119.00"}, set()),
+        ({"ht": "100.00", "ttc": "100.00"}, set()),
+        ({"ht": "100.00", "tva": "0", "ttc": "100.00"}, set()),
+    ],
+)
+def test_montants_prouves_par_le_calcul(valeurs: dict[str, str], attendus: set[str]) -> None:
+    assert prouves(FACTURE, valeurs) == attendus

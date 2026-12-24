@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from statistics import median
 
 from kalan.extraction.conversion import convertir
-from kalan.extraction.regles import isoler
+from kalan.extraction.regles import PLUSIEURS, isoler
 from kalan.modeles import Champ, Document, Mot, Page
 from kalan.texte import simplifier
 from kalan.types import ChampAttendu, TypeAttendu
@@ -90,7 +90,7 @@ def _choisir(champ: Champ, lus: Sequence[_Lu]) -> Champ:
     lu = next(x for x in valides if x.valeur == valeur)
     raison, score = lu.raison, lu.score
     if len(valeurs) > 1:
-        raison = "Plusieurs valeurs possibles dans le document"
+        raison = PLUSIEURS
     elif nombre == 1 and raison is None:
         raison = A_CONFIRMER
     return champ.model_copy(

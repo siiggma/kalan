@@ -164,6 +164,26 @@ def _calcul(regle: Calcul, valeurs: Valeurs) -> str | None:
     return None if abs(ecart) <= regle.tolerance else f"le calcul donne un écart de {ecart:f}"
 
 
+def prouves(attendu: TypeAttendu, valeurs: Valeurs) -> set[str]:
+    """Montants confirmés par un calcul juste, comme HT + TVA = TTC.
+
+    Une erreur de lecture donnerait un écart. Un terme nul ne prouve rien : HT + 0 = TTC est
+    vrai aussi quand le même montant est lu deux fois.
+    """
+    trouves: set[str] = set()
+    for regle in attendu.controles:
+        if not isinstance(regle, Calcul):
+            continue
+        cles = [*regle.plus, *regle.moins, regle.total]
+        if len(set(cles)) < 3 or not all(valeurs.get(c) for c in cles):
+            continue
+        if _calcul(regle.model_copy(update={"tolerance": Decimal("0.01")}), valeurs):
+            continue
+        if all(Decimal(normaliser(GenreChamp.MONTANT, valeurs[c])) for c in cles):
+            trouves |= set(cles)
+    return trouves
+
+
 def _du_script(
     attendu: TypeAttendu, regle: Script, reponse: script.Reponse, modifies: dict[str, str]
 ) -> list[Controle]:

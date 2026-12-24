@@ -20,6 +20,7 @@ from kalan.valeurs import GenreChamp
 _A_DROITE, _EN_DESSOUS = 0.95, 0.85
 _LIBELLE_MAL_LU = 0.8
 _DOUTE = 0.5
+PLUSIEURS = "Plusieurs valeurs possibles dans le document"
 _LIGNES_DESSOUS = 2
 
 _MOTIFS = {
@@ -98,7 +99,7 @@ class ExtracteurRegles:
         score = meilleur.score
         raison = meilleur.raison
         if len({c.valeur for c in retenus if c.valeur is not None}) > 1:
-            score, raison = min(score, _DOUTE), "Plusieurs valeurs possibles dans le document"
+            score, raison = min(score, _DOUTE), PLUSIEURS
         return Champ(
             cle=champ.cle,
             texte_lu=meilleur.texte,
