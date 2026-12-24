@@ -5,14 +5,12 @@ from collections.abc import Callable, Sequence
 import cv2
 import numpy as np
 
-from kalan.extraction import dates
-from kalan.extraction.regles import respecte
+from kalan.extraction.conversion import convertir
 from kalan.manuscrit import ILLISIBLE, Ecrit, LecteurManuscrit, zones
 from kalan.manuscrit.zones import Zone
 from kalan.modeles import Champ, Document, Mot, Page
 from kalan.ocr import Image
 from kalan.types import ChampAttendu, TypeAttendu
-from kalan.valeurs import GenreChamp, ValeurRefusee, normaliser
 
 ImagePage = Callable[[int], bytes]
 """Donne l'image JPEG d'une page, redressée comme les positions des mots."""
@@ -85,21 +83,11 @@ def _lire_un(
 
 
 def _valeur(champ: ChampAttendu, mot: Mot, ecrit: Ecrit, modele: str, langue: str | None) -> Champ:
-    valeur: str | None
-    raison: str | None = None
-    try:
-        if champ.genre is GenreChamp.DATE:
-            valeur, raison = dates.lire(mot.texte, langue)
-        else:
-            valeur = normaliser(champ.genre, mot.texte, champ.options)
-    except ValeurRefusee as refus:
-        valeur, raison = None, str(refus)
-    if valeur and champ.forme and not respecte(champ.forme, valeur):
-        valeur, raison = None, "La valeur lue n'a pas la forme attendue"
+    valeur, raison = convertir(champ, mot.texte, langue)
     return Champ(
         cle=champ.cle,
         texte_lu=mot.texte,
-        valeur=valeur or None,
+        valeur=valeur,
         origine="recuperation",
         mots=[mot.id],
         modele=modele,

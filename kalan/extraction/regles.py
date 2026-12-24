@@ -10,18 +10,17 @@ from dataclasses import dataclass
 import regex
 
 from kalan.extraction import dates
+from kalan.extraction.conversion import DELAI, convertir
 from kalan.manuscrit import A_LIRE
 from kalan.modeles import Champ, Mot, Page
 from kalan.texte import Ligne, assembler, lignes, ressemble, simplifier
 from kalan.types import ChampAttendu, TypeAttendu
-from kalan.valeurs import GenreChamp, ValeurRefusee, normaliser
+from kalan.valeurs import GenreChamp
 
 _A_DROITE, _EN_DESSOUS = 0.95, 0.85
 _LIBELLE_MAL_LU = 0.8
 _DOUTE = 0.5
 _LIGNES_DESSOUS = 2
-_DELAI = 0.5
-"""Secondes. Une expression mal écrite peut demander un temps presque infini."""
 
 _MOTIFS = {
     GenreChamp.NUMERO: r"[^\W_](?:[\w/.\-]*[^\W_])?",
@@ -228,17 +227,9 @@ def _valeur(
     texte = ligne.texte[place[0] : place[1]]
     mots = ligne.mots(*place)
     score = min([regle, *(m.score for m in mots if m.score is not None)])
-    raison = None
-    valeur: str | None
-    try:
-        if champ.genre is GenreChamp.DATE:
-            valeur, raison = dates.lire(texte, langue)
-        else:
-            valeur = normaliser(champ.genre, texte, champ.options)
-    except ValeurRefusee as refus:
-        return _Candidat(texte, None, mots, 0, rang, str(refus))
-    if champ.forme and not respecte(champ.forme, valeur):
-        return _Candidat(texte, None, mots, 0, rang, "La valeur lue n'a pas la forme attendue")
+    valeur, raison = convertir(champ, texte, langue)
+    if valeur is None:
+        return _Candidat(texte, None, mots, 0, rang, raison)
     return _Candidat(texte, valeur, mots, min(score, _DOUTE) if raison else score, rang, raison)
 
 
@@ -260,7 +251,7 @@ def _reperer(ligne: Ligne, debut: int, fin: int, champ: ChampAttendu) -> tuple[i
         motif = champ.forme.removeprefix("^").removesuffix("$")
         try:
             forme = regex.search(
-                rf"(?<!\w)(?:{motif})(?!\w)", ligne.texte, pos=debut, endpos=fin, timeout=_DELAI
+                rf"(?<!\w)(?:{motif})(?!\w)", ligne.texte, pos=debut, endpos=fin, timeout=DELAI
             )
         except (TimeoutError, regex.error):
             return None
@@ -275,10 +266,3 @@ def _reperer(ligne: Ligne, debut: int, fin: int, champ: ChampAttendu) -> tuple[i
         if any(c.isdigit() for c in trouve[0]):
             return trouve.span()
     return None
-
-
-def respecte(motif: str, valeur: str) -> bool:
-    try:
-        return regex.fullmatch(motif, valeur, timeout=_DELAI) is not None
-    except TimeoutError:
-        return False

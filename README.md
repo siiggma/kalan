@@ -71,6 +71,12 @@ Le profil est choisi d'après la machine. On peut l'imposer avec `--profil cpu_8
 
 Si LibreOffice n'est pas trouvé, indiquer son chemin dans la variable `KALAN_SOFFICE`.
 
+## Réutiliser une correction
+
+`kalan.extraction.memoire.completer(document, type_attendu, exemples)` reprend la place d'une valeur
+corrigée par une personne, dans un document de même présentation. Rien n'est entraîné. Une seule
+correction donne une valeur « à confirmer » ; deux corrections d'accord suffisent pour l'accepter.
+
 ## Vérifier le code
 
 ```text

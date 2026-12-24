@@ -1,0 +1,117 @@
+"""Mémoire de présentation : une correction sert aux documents semblables."""
+
+import pytest
+from test_analyse import champ, douter, page
+
+from kalan import analyse
+from kalan.extraction import memoire
+from kalan.extraction.memoire import Exemple
+from kalan.modeles import Document, Page
+from kalan.types import TypeAttendu
+
+TYPE = TypeAttendu.model_validate(
+    {
+        "code": "releve",
+        "nom": "Relevé",
+        "titres": ["Relevé annuel"],
+        "champs": [
+            champ("contrat", "numero", "Contrat", forme=r"\d{6}"),
+            champ("titulaire", "texte", "Titulaire du compte"),
+            champ("solde", "montant", "Solde"),
+        ],
+    }
+)
+
+
+def releve(titulaire: str, contrat: str, solde: str, *lignes: str) -> Page:
+    """Le numéro n'a pas de libellé, et le premier « Solde » n'est pas le bon."""
+    return page(
+        "BANQUE ESSAI Agence centrale",
+        "RELEVÉ ANNUEL destiné au client",
+        f"Monsieur ou madame {titulaire}",
+        f"Votre conseiller                         {contrat}",
+        "Solde précédent reporté   10,00",
+        *lignes,
+        f"Position finale arrêtée ce jour   {solde}",
+        "Document édité automatiquement sans signature",
+    )
+
+
+def lire(p: Page) -> Document:
+    return analyse.analyser(Document(document="x", pages=[p]), [TYPE])
+
+
+def corrige(p: Page, **textes: str) -> Exemple:
+    """La personne a cliqué sur ces mots."""
+    voulus = {cle: set(texte.split()) for cle, texte in textes.items()}
+    return Exemple(
+        [p], {cle: [m.id for m in p.mots if m.texte in mots] for cle, mots in voulus.items()}
+    )
+
+
+PREMIER = corrige(
+    releve("Awa Essai", "100001", "500,00"),
+    titulaire="Awa Essai",
+    contrat="100001",
+    solde="500,00",
+)
+SECOND = corrige(releve("Koffi Test", "100002", "80,00"), contrat="100002", solde="80,00")
+
+
+def completer(p: Page, *exemples: Exemple) -> tuple[Document, dict[str, str | None]]:
+    document = memoire.completer(lire(p), TYPE, exemples)
+    return document, {c.cle: c.valeur for c in document.champs}
+
+
+def test_la_place_corrigee_est_reprise() -> None:
+    nouveau = releve("Yao Jean Exemple", "100003", "1 250,00")
+    assert lire(nouveau).champs[0].valeur is None, "Les règles seules ne trouvent rien"
+    document, valeurs = completer(nouveau, PREMIER)
+    assert valeurs == {"contrat": "100003", "titulaire": "Yao Jean Exemple", "solde": "1250.00"}
+    assert document.champs[0].modele == "memoire"
+    assert f"contrat : {memoire.A_CONFIRMER}" in douter(document, TYPE)
+
+
+def test_deux_corrections_semblables_suffisent() -> None:
+    document, valeurs = completer(releve("Yao", "100003", "90,00"), PREMIER, SECOND)
+    contrat = document.champs[0]
+    assert (contrat.valeur, contrat.raison, contrat.score) == ("100003", None, 0.95)
+    assert not [d for d in douter(document, TYPE) if d.startswith("contrat")]
+    assert valeurs["solde"] == "90.00"
+
+
+def test_un_bas_de_page_decale_est_suivi() -> None:
+    long = releve("Yao", "100003", "90,00", "Virement reçu", "Frais bancaires")
+    _, valeurs = completer(long, PREMIER)
+    assert (valeurs["contrat"], valeurs["solde"]) == ("100003", "90.00")
+
+
+@pytest.mark.parametrize(
+    "autre",
+    [
+        page("RELEVÉ ANNUEL", "Solde 12,00"),
+        page(
+            "RELEVÉ ANNUEL établi par une autre banque",
+            "Page unique sans détail",
+            "Texte libre 777777 placé ici",
+            "Votre autre référence habituelle     888888",
+            "Solde 12,00",
+        ),
+    ],
+)
+def test_une_autre_presentation_n_est_pas_touchee(autre: Page) -> None:
+    assert memoire.completer(lire(autre), TYPE, [PREMIER]).champs == lire(autre).champs
+
+
+def test_une_valeur_impossible_n_est_pas_inventee() -> None:
+    document, valeurs = completer(releve("Yao", "illisible", "90,00"), PREMIER, SECOND)
+    assert valeurs["contrat"] is None
+    assert document.champs[0].raison == lire(releve("Yao", "x", "1,00")).champs[0].raison
+
+
+def test_corrections_contraires() -> None:
+    faux = releve("Koffi", "100002", "80,00")
+    mauvaise = Exemple([faux], {"solde": [m.id for m in faux.mots if m.texte == "10,00"]})
+    document, _ = completer(releve("Yao", "100003", "90,00"), PREMIER, mauvaise)
+    solde = {c.cle: c for c in document.champs}["solde"]
+    assert solde.raison is None or "Plusieurs" in solde.raison
