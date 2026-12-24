@@ -35,7 +35,7 @@ Ces bibliothèques ne sont pas installées chez le client. Elles servent sur la 
 
 | Bibliothèque | Version | Licence |
 | --- | --- | --- |
-| torch | 2.16.0 | BSD 3 clauses ; les paquets CUDA de NVIDIA ont leur propre licence |
+| torch | 2.16.0 | BSD, MIT et Apache 2.0 selon les parties ; les paquets CUDA de NVIDIA ont leur propre licence |
 | transformers | 5.27.1 | Apache 2.0 |
 | onnx | 1.24.0 | Apache 2.0 |
 | onnxscript | 0.7.2 | MIT |

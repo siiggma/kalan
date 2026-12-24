@@ -1,6 +1,6 @@
 """Exemples annotés, et étiquettes données à chaque mot.
 
-Un jeu de données est un dossier : `jeu.json`, `entrainement.jsonl` et `test.jsonl`, avec un document
+Un jeu de données est un dossier : `jeu.json`, `entrainement.jsonl` et `test.jsonl`, un document
 par ligne.
 """
 
