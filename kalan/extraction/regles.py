@@ -23,7 +23,7 @@ _DOUTE = 0.5
 PLUSIEURS = "Plusieurs valeurs possibles dans le document"
 _LIGNES_DESSOUS = 2
 
-_MOTIFS = {
+MOTIFS = {
     GenreChamp.NUMERO: r"[^\W_](?:[\w/.\-]*[^\W_])?",
     # Un taux comme « 18 % » n'est pas un montant.
     GenreChamp.MONTANT: r"(?<![\w.,])[+-]?"
@@ -241,7 +241,7 @@ def isoler(genre: GenreChamp, texte: str) -> str:
     if genre is GenreChamp.NUMERO:
         return _PREFIXE.sub("", texte)
     if genre is GenreChamp.MONTANT:
-        trouves = re.findall(_MOTIFS[genre], _MONNAIE.sub(" ", texte))
+        trouves = re.findall(MOTIFS[genre], _MONNAIE.sub(" ", texte))
         # Deux montants dans la même zone : une personne choisit.
         return trouves[0] if len(trouves) == 1 else texte
     return texte
@@ -258,7 +258,7 @@ def _reperer(ligne: Ligne, debut: int, fin: int, champ: ChampAttendu) -> tuple[i
                 return trouve.span()
         return None
     if champ.genre is GenreChamp.OUI_NON:
-        lus = list(re.compile(_MOTIFS[champ.genre]).finditer(ligne.simple, debut, fin))
+        lus = list(re.compile(MOTIFS[champ.genre]).finditer(ligne.simple, debut, fin))
         # « Oui  Non » avec des cases à cocher : le texte ne dit pas laquelle est cochée.
         return lus[0].span() if len(lus) == 1 else None
     if champ.forme and champ.genre in (GenreChamp.NUMERO, GenreChamp.TEXTE):
@@ -275,7 +275,7 @@ def _reperer(ligne: Ligne, debut: int, fin: int, champ: ChampAttendu) -> tuple[i
     if champ.genre is GenreChamp.TEXTE:
         texte = ligne.texte[debut:fin].rstrip(" ;,|")
         return (debut, debut + len(texte)) if texte else None
-    for trouve in re.compile(_MOTIFS[champ.genre]).finditer(ligne.texte, debut, fin):
+    for trouve in re.compile(MOTIFS[champ.genre]).finditer(ligne.texte, debut, fin):
         # Un numéro contient au moins un chiffre : « client » n'en est pas un.
         if any(c.isdigit() for c in trouve[0]):
             return trouve.span()

@@ -77,6 +77,9 @@ class Calcul(_Regle):
     moins: list[Cle] = Field(default=[], max_length=50)
     total: Cle
     tolerance: Decimal = Field(default=Decimal(0), ge=0)
+    taux: list[Annotated[Decimal, Field(gt=0, lt=100)]] = Field(default=[], max_length=20)
+    """Taux possibles, en %, du deuxième montant par rapport au premier, comme la TVA et le HT.
+    Kalan peut alors trouver les trois montants sans libellé."""
 
 
 class Comparaison(_Regle):
