@@ -20,7 +20,11 @@ dependencies = [
     "mini-racer==0.14.1",
     "rapidocr==3.10.1",
     "regex==2026.9.29",
+    "tokenizers==0.23.3",
 ]
+
+[project.optional-dependencies]
+entrainement = ["onnx==1.24.0", "onnxscript==0.7.2", "torch==2.16.0", "transformers==5.27.1"]
 
 [project.scripts]
 kalan = "kalan.commandes:principal"
@@ -48,9 +52,13 @@ packages = ["kalan"]
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["rapidocr.*", "pypdfium2.*", "openvino.*", "onnxruntime.*", "psutil.*", "regex.*"]
+module = ["rapidocr.*", "pypdfium2.*", "openvino.*", "onnxruntime.*", "psutil.*", "regex.*", "tokenizers.*", "torch.*", "transformers.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+module = "kalan.appris.entrainement"
+disallow_subclassing_any = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

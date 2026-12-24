@@ -14,6 +14,7 @@ import psutil
 from pydantic import TypeAdapter, ValidationError
 
 from kalan import analyse, evaluation
+from kalan.appris import donnees
 from kalan.controle import doutes
 from kalan.erreurs import ErreurKalan
 from kalan.moteur import Kalan
@@ -58,6 +59,15 @@ def _analyseur() -> argparse.ArgumentParser:
     )
     evaluer.add_argument("dossier", type=Path)
     evaluer.set_defaults(action=_evaluer)
+    entrainer = actions.add_parser(
+        "entrainer", help="entraîner un modèle sur un jeu de données, hors du serveur"
+    )
+    entrainer.add_argument("jeu", type=Path, help="dossier exporté par Colibri Document")
+    entrainer.add_argument("--depart", type=Path, required=True, help="modèle LiLT déjà téléchargé")
+    entrainer.add_argument("--sortie", type=Path, required=True, help="dossier à créer")
+    entrainer.add_argument("--nom", required=True)
+    entrainer.add_argument("--epoques", type=int, default=10)
+    entrainer.set_defaults(action=_entrainer)
     return analyseur
 
 
@@ -118,6 +128,35 @@ def _evaluer(choix: argparse.Namespace) -> int:
             f" sans intervention {m.sans_intervention},"
             f" erreurs invisibles {m.erreurs_invisibles}"
         )
+    return 0
+
+
+def _entrainer(choix: argparse.Namespace) -> int:
+    try:
+        from kalan.appris.entrainement import Reglages, entrainer
+    except ImportError:
+        print("Installer d'abord kalan[entrainement]", file=sys.stderr)
+        return 1
+    if choix.sortie.exists():
+        print(f"{choix.sortie} existe déjà", file=sys.stderr)
+        return 1
+    try:
+        exemples = list(donnees.lire(choix.jeu / donnees.ENTRAINEMENT))
+        numero = int(json.loads((choix.jeu / donnees.FICHE).read_text(encoding="utf-8"))["numero"])
+        entrainer(
+            exemples,
+            choix.depart,
+            choix.sortie,
+            choix.nom,
+            numero,
+            Reglages(epoques=choix.epoques),
+            lambda epoque, erreur: print(f"Passage {epoque} : erreur {erreur:.4f}", flush=True),
+        )
+    except (OSError, ValueError, KeyError) as erreur:
+        # Une ligne du jeu peut contenir une donnée d'un client : seul le genre est affiché.
+        print(f"Entraînement arrêté : {type(erreur).__name__}", file=sys.stderr)
+        return 1
+    print("Modèle écrit. L'importer dans Colibri Document pour le mesurer.")
     return 0
 
 

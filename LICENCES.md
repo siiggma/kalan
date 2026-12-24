@@ -27,10 +27,27 @@ La déclaration de licence des modèles est dans le fichier `MODEL_LICENSES.md` 
 | pypdfium2 | 5.16.0 | BSD 3 clauses et Apache 2.0, plus les licences de PDFium |
 | rapidocr | 3.10.1 | Apache 2.0 |
 | regex | 2026.9.29 | Apache 2.0 et CNRI-Python |
+| tokenizers | 0.23.3 | Apache 2.0 |
+
+## Entraînement seulement
+
+Ces bibliothèques ne sont pas installées chez le client. Elles servent sur la machine d'entraînement.
+
+| Bibliothèque | Version | Licence |
+| --- | --- | --- |
+| torch | 2.16.0 | BSD 3 clauses ; les paquets CUDA de NVIDIA ont leur propre licence |
+| transformers | 5.27.1 | Apache 2.0 |
+| onnx | 1.24.0 | Apache 2.0 |
+| onnxscript | 0.7.2 | MIT |
+
+Les poids de départ de LiLT + XLM-RoBERTa ne sont pas choisis. **Leur licence exacte est à vérifier
+avant tout entraînement d'un modèle vendu.**
 
 ## Bibliothèques indirectes à signaler
 
 - `certifi` et `tqdm` contiennent du code sous MPL 2.0. La vente est permise ; une modification de leurs fichiers devrait être publiée.
+- `tokenizers` installe `huggingface_hub` (Apache 2.0), qui sait télécharger des modèles. Kalan ne s'en sert
+  pas : ses modèles sont lus sur le disque.
 - `openvino-telemetry` (Apache 2.0) est installé avec OpenVINO. Kalan l'empêche de se charger, car il envoie des statistiques sur Internet.
 
 ## Programmes externes

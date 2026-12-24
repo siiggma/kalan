@@ -4,12 +4,14 @@
 `{"type": "facture", "champs": {"numero_facture": "F-1"}}`.
 """
 
+import time
 from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
 from kalan import analyse
+from kalan.appris import ModeleAppris
 from kalan.controle import doutes
 from kalan.modeles import Document
 from kalan.types import TypeAttendu
@@ -32,6 +34,9 @@ class MesureChamp(BaseModel):
 class Mesure(BaseModel):
     type: str
     documents: int = 0
+    pages: int = 0
+    secondes: float = 0
+    """Temps du classement et de l'extraction, sans l'OCR."""
     types_exacts: int = 0
     champs: int = 0
     champs_exacts: int = 0
@@ -49,13 +54,23 @@ def jeu(dossier: Path) -> Iterator[tuple[Path, Reponse]]:
 
 
 def evaluer(
-    exemples: Iterable[tuple[Document, Reponse]], types: Sequence[TypeAttendu]
+    exemples: Iterable[tuple[Document, Reponse]],
+    types: Sequence[TypeAttendu],
+    modele: ModeleAppris | None = None,
 ) -> list[Mesure]:
     """Les documents sont déjà lus, mais pas encore analysés."""
     mesures: dict[str, Mesure] = {}
     for lu, reponse in exemples:
         mesure = mesures.setdefault(reponse.type, Mesure(type=reponse.type))
-        document = analyse.analyser(lu, types)
+        debut = time.perf_counter()
+        document = analyse.analyser(
+            lu,
+            types,
+            classeur=modele.classeur() if modele else None,
+            extracteur=modele.extracteur() if modele else None,
+        )
+        mesure.secondes += time.perf_counter() - debut
+        mesure.pages += len(lu.pages)
         code = document.type.valeur if document.type else None
         lus = {c.cle: c.valeur or "" for c in document.champs}
         exacts = {cle: lus.get(cle, "") == valeur for cle, valeur in reponse.champs.items()}

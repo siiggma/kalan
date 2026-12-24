@@ -77,6 +77,20 @@ Si LibreOffice n'est pas trouvé, indiquer son chemin dans la variable `KALAN_SO
 corrigée par une personne, dans un document de même présentation. Rien n'est entraîné. Une seule
 correction donne une valeur « à confirmer » ; deux corrections d'accord suffisent pour l'accepter.
 
+## Entraîner un modèle
+
+Sur une machine adaptée, jamais sur le serveur du client :
+
+```
+uv sync --extra entrainement
+uv run kalan entrainer jeu-3 --depart lilt-xlm-roberta-base --sortie modele-3 --nom modele-3
+```
+
+`jeu-3` est exporté par Colibri Document. Le modèle est rapproché des règles : quand ils ne sont pas
+d'accord, la valeur part en vérification. Un champ que le modèle n'a jamais vu reste aux règles.
+Seul un modèle minuscule, sur des données fabriquées, a été entraîné à ce jour. La qualité réelle
+n'est donc pas mesurée.
+
 ## Vérifier le code
 
 ```text
