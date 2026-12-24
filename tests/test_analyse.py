@@ -301,6 +301,8 @@ def test_script_de_la_specification() -> None:
     dates = {"date_mep": "2026-01-01", "date_ech": "2036-01-01", "type_dossier": "PRET MT"}
     assert lancer(code, dates).gravite == "avertissement"
     assert lancer(code, dates | {"date_ech": "2027-01-01"}).ok
+    assert not lancer(code, dates).panne
+    assert lancer("const autre = 1;").panne
     assert lancer(code, dates | {"date_ech": "2025-01-01"}).message == (
         "L'échéance doit suivre la mise en place"
     )

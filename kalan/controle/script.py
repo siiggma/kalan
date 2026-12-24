@@ -31,6 +31,8 @@ class Reponse(BaseModel):
     message: Annotated[str, Field(max_length=1000)] | None = None
     gravite: Literal["bloquant", "avertissement"] | None = None
     valeurs: dict[str, Annotated[str, Field(max_length=2000)]] = {}
+    panne: bool = False
+    """Le script lui-même est en cause : il s'est arrêté ou a mal répondu."""
 
 
 def executer(scripts: Sequence[Script], valeurs: Mapping[str, str]) -> list[Reponse]:
@@ -71,7 +73,7 @@ def _lancer(demande: str, delai: float) -> str:
 def _lire(script: Script, ligne: str) -> Reponse:
     def echec(message: str) -> Reponse:
         texte = f"Le contrôle « {script.nom} » {message}"
-        return Reponse(ok=False, message=texte[:1000], gravite="bloquant")
+        return Reponse(ok=False, message=texte[:1000], gravite="bloquant", panne=True)
 
     try:
         brute = json.loads(ligne)
@@ -80,6 +82,6 @@ def _lire(script: Script, ligne: str) -> Reponse:
     if "erreur" in brute:
         return echec(str(brute["erreur"]))
     try:
-        return Reponse.model_validate(brute["reponse"])
+        return Reponse.model_validate(brute["reponse"]).model_copy(update={"panne": False})
     except ValidationError:
         return echec("ne renvoie pas un résultat valable")
