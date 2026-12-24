@@ -46,9 +46,12 @@ class Page(_Objet):
     mots: list[Mot] = []
 
 
-class TypeDocument(_Objet):
-    valeur: str
+class TypeReconnu(_Objet):
+    valeur: str | None
+    """Vide quand aucun type ne convient."""
     score: Fraction
+    modele: str | None = None
+    raison: str | None = None
 
 
 class Champ(_Objet):
@@ -73,7 +76,7 @@ class Controle(_Objet):
 class Document(_Objet):
     version_format: Literal[1] = VERSION_FORMAT
     document: str
-    type: TypeDocument | None = None
+    type: TypeReconnu | None = None
     pages: list[Page] = []
     champs: list[Champ] = []
     controles: list[Controle] = []
@@ -87,14 +90,14 @@ class Document(_Objet):
 def _texte_page(page: Page) -> str:
     lignes: list[list[Mot]] = []
     for mot in page.mots:
-        if lignes and _meme_ligne(lignes[-1][-1], mot):
+        if lignes and meme_ligne(lignes[-1][-1], mot):
             lignes[-1].append(mot)
         else:
             lignes.append([mot])
     return "\n".join(" ".join(m.texte for m in ligne) for ligne in lignes)
 
 
-def _meme_ligne(avant: Mot, apres: Mot) -> bool:
+def meme_ligne(avant: Mot, apres: Mot) -> bool:
     milieu = (apres.position[1] + apres.position[3]) / 2
     return avant.position[1] <= milieu <= avant.position[3] and (
         apres.position[0] >= avant.position[0]

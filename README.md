@@ -16,6 +16,8 @@ uv sync
 uv run kalan lire fichier.pdf
 uv run kalan lire fichier.pdf --json
 uv run kalan mesurer dossier/
+uv run kalan analyser fichier.pdf --types types.json
+uv run kalan evaluer jeu_test/ --types types.json
 ```
 
 ```python
@@ -24,6 +26,28 @@ from kalan import Kalan
 document = Kalan().lire("fichier.pdf")
 print(document.texte())
 ```
+
+## Reconnaître et extraire
+
+`types.json` décrit les documents attendus : titres, libellés des champs et contrôles.
+
+```json
+[{
+  "code": "facture", "nom": "Facture", "titres": ["Facture", "Invoice"],
+  "champs": [
+    {"cle": "numero", "nom": "Numéro", "genre": "numero", "libelles": ["Facture n°"], "obligatoire": true},
+    {"cle": "ttc", "nom": "Total TTC", "genre": "montant", "libelles": ["Total TTC"]}
+  ],
+  "controles": [{"regle": "script", "nom": "Montant", "code": "const valider = ({ champs }) => ({ ok: montant.comparer(champs.ttc, '0') > 0 })"}]
+}]
+```
+
+Un champ non trouvé reste vide, avec une raison. Dans le jeu de test, `facture.pdf.json` contient la
+bonne réponse de `facture.pdf` : `{"type": "facture", "champs": {"numero": "F-1"}}`. Le résultat
+compte aussi les erreurs que rien n'a signalées.
+
+Un script JavaScript tourne dans un processus à part, sans fichier ni réseau, pendant une seconde et
+avec 64 Mo au plus. `montant.plus`, `moins`, `fois` et `comparer` calculent sans arrondi.
 
 Le profil est choisi d'après la machine. On peut l'imposer avec `--profil cpu_8go`, `cpu_16go` ou `gpu`. Le profil `gpu` demande `onnxruntime-gpu` ; il n'a pas encore été essayé.
 
@@ -41,5 +65,7 @@ uv run pytest
 ## Limites connues
 
 - Le manuscrit n'est ni reconnu, ni signalé : `manuscrit` reste vide.
+- Le type et les champs viennent de règles seulement. GLiNER n'est pas encore intégré.
+- Les scores des règles sont choisis à la main. Ils ne disent pas encore une probabilité.
 - Le seuil de flou est une valeur de départ, à régler avec de vrais scans.
 - Un ancien fichier `.doc` ou `.xls` protégé est signalé comme endommagé.

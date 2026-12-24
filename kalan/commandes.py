@@ -1,4 +1,4 @@
-"""Commandes du terminal : `kalan lire` et `kalan mesurer`."""
+"""Commandes du terminal : lire, analyser, mesurer et évaluer."""
 
 import argparse
 import io
@@ -11,9 +11,13 @@ from pathlib import Path
 from typing import Any
 
 import psutil
+from pydantic import TypeAdapter, ValidationError
 
+from kalan import analyse, evaluation
+from kalan.controle import doutes
 from kalan.erreurs import ErreurKalan
 from kalan.moteur import Kalan
+from kalan.types import TypeAttendu
 
 
 def principal(arguments: list[str] | None = None) -> int:
@@ -41,7 +45,79 @@ def _analyseur() -> argparse.ArgumentParser:
     )
     mesurer.add_argument("dossier", type=Path)
     mesurer.set_defaults(action=_mesurer)
+    connus = argparse.ArgumentParser(add_help=False)
+    connus.add_argument("--types", type=Path, required=True, help="types de documents, en JSON")
+    analyser = actions.add_parser(
+        "analyser", parents=[communes, connus], help="lire, classer et extraire"
+    )
+    analyser.add_argument("fichier", type=Path)
+    analyser.add_argument("--type", help="code du type, s'il est déjà connu")
+    analyser.set_defaults(action=_analyser)
+    evaluer = actions.add_parser(
+        "evaluer", parents=[communes, connus], help="champs exacts par type, sur un jeu de test"
+    )
+    evaluer.add_argument("dossier", type=Path)
+    evaluer.set_defaults(action=_evaluer)
     return analyseur
+
+
+def _types(chemin: Path) -> list[TypeAttendu] | None:
+    try:
+        return TypeAdapter(list[TypeAttendu]).validate_json(chemin.read_bytes())
+    except (OSError, ValidationError) as erreur:
+        print(f"Types de documents illisibles : {erreur}", file=sys.stderr)
+        return None
+
+
+def _analyser(choix: argparse.Namespace) -> int:
+    types = _types(choix.types)
+    if types is None:
+        return 1
+    if choix.type and analyse.trouver(types, choix.type) is None:
+        print(f"Le type « {choix.type} » n'existe pas dans {choix.types}", file=sys.stderr)
+        return 1
+    moteur = Kalan(profil=choix.profil)
+    try:
+        document = moteur.analyser(moteur.lire(choix.fichier), types, choix.type)
+    except ErreurKalan as erreur:
+        print(f"{erreur.code} : {erreur.message}", file=sys.stderr)
+        return 1
+    if choix.json:
+        print(document.model_dump_json(indent=2))
+        return 0
+    code = document.type.valeur if document.type else None
+    print(f"Type : {code or 'non reconnu'}")
+    for champ in document.champs:
+        print(f"{champ.cle} : {champ.valeur or f'vide ({champ.raison})'}")
+    for doute in doutes.chercher(document, analyse.trouver(types, code)):
+        print(f"À vérifier : {doute}")
+    return 0
+
+
+def _evaluer(choix: argparse.Namespace) -> int:
+    types = _types(choix.types)
+    if types is None:
+        return 1
+    try:
+        exemples = list(evaluation.jeu(choix.dossier))
+        mesures = evaluation.evaluer(exemples, types, Kalan(profil=choix.profil).lire)
+    except (ErreurKalan, ValidationError) as erreur:
+        print(f"Évaluation arrêtée : {erreur}", file=sys.stderr)
+        return 1
+    if not mesures:
+        print("Aucun document avec sa réponse dans ce dossier", file=sys.stderr)
+        return 1
+    if choix.json:
+        print(_json([m.model_dump() for m in mesures]))
+        return 0
+    for m in mesures:
+        print(
+            f"{m.type} : {m.documents} document(s), type exact {m.types_exacts},"
+            f" champs exacts {m.champs_exacts} sur {m.champs},"
+            f" sans intervention {m.sans_intervention},"
+            f" erreurs invisibles {m.erreurs_invisibles}"
+        )
+    return 0
 
 
 def _lire(choix: argparse.Namespace) -> int:

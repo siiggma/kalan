@@ -9,7 +9,8 @@ from contextlib import closing
 from itertools import batched
 from pathlib import Path
 
-from kalan import langue, profils
+from kalan import analyse, langue, profils
+from kalan.controle.regles import Contexte
 from kalan.erreurs import CodeErreur, ErreurKalan
 from kalan.lecture import bureautique, images, nettoyage, pdf
 from kalan.lecture.formats import Format, Limites, verifier
@@ -17,6 +18,7 @@ from kalan.lecture.pdf import PageSource
 from kalan.modeles import Document, ErreurPage, Mot, Page
 from kalan.ocr import Image, MoteurOcr
 from kalan.ocr.ppocr import PpOcr
+from kalan.types import TypeAttendu
 
 LANGUES = ("fr", "en")
 _SCORE_FLOU = 0.75
@@ -58,6 +60,16 @@ class Kalan:
                 if any(set(mot.texte) == {"#"} and len(mot.texte) > 1 for mot in page.mots)
             ]
         return document
+
+    def analyser(
+        self,
+        document: Document,
+        types: Sequence[TypeAttendu],
+        type_impose: str | None = None,
+        contexte: Contexte | None = None,
+    ) -> Document:
+        """Reconnaît le type, extrait les champs et les contrôle."""
+        return analyse.analyser(document, types, type_impose, contexte)
 
     def _ouvrir(self, chemin: Path, format_reel: Format, dossier: Path) -> Generator[PageSource]:
         if format_reel is Format.IMAGE:

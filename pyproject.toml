@@ -17,7 +17,9 @@ dependencies = [
     "psutil==7.2.2",
     "pydantic==2.14.4",
     "pypdfium2==5.16.0",
+    "mini-racer==0.14.1",
     "rapidocr==3.10.1",
+    "regex==2026.9.29",
 ]
 
 [project.scripts]
@@ -46,7 +48,7 @@ packages = ["kalan"]
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["rapidocr.*", "pypdfium2.*", "openvino.*", "onnxruntime.*", "psutil.*"]
+module = ["rapidocr.*", "pypdfium2.*", "openvino.*", "onnxruntime.*", "psutil.*", "regex.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

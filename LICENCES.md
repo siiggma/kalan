@@ -15,6 +15,7 @@ La déclaration de licence des modèles est dans le fichier `MODEL_LICENSES.md` 
 
 | Bibliothèque | Version | Licence |
 | --- | --- | --- |
+| mini-racer | 0.14.1 | ISC ; V8 sous BSD 3 clauses, données ICU sous licence Unicode |
 | numpy | 2.5.5 | BSD 3 clauses, 0BSD, MIT, Zlib, CC0 |
 | onnxruntime | 1.32.0 | MIT |
 | opencv-python-headless | 5.1.0.95 | Apache 2.0 |
@@ -24,6 +25,7 @@ La déclaration de licence des modèles est dans le fichier `MODEL_LICENSES.md` 
 | pydantic | 2.14.4 | MIT |
 | pypdfium2 | 5.16.0 | BSD 3 clauses et Apache 2.0, plus les licences de PDFium |
 | rapidocr | 3.10.1 | Apache 2.0 |
+| regex | 2026.9.29 | Apache 2.0 et CNRI-Python |
 
 ## Bibliothèques indirectes à signaler
 
