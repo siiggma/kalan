@@ -115,3 +115,24 @@ def test_corrections_contraires() -> None:
     document, _ = completer(releve("Yao", "100003", "90,00"), PREMIER, mauvaise)
     solde = {c.cle: c for c in document.champs}["solde"]
     assert solde.raison is None or "Plusieurs" in solde.raison
+
+
+@pytest.mark.parametrize("ajoutees", [0, 1, 3])
+def test_un_total_qui_change_de_page_est_suivi(ajoutees: int) -> None:
+    def fichier(numero: str, total: str, pages: int) -> list[Page]:
+        entete = page("BANQUE ESSAI Agence centrale", f"Votre conseiller      {numero}")
+        suites = [
+            page("Opérations du mois suivant", "Papier   12,00", numero=n + 2) for n in range(pages)
+        ]
+        bas = releve("Awa Essai", "", total).model_copy(update={"numero": pages + 2})
+        mots = [m.model_copy(update={"id": m.id.replace("p1", f"p{pages + 2}")}) for m in bas.mots]
+        return [entete, *suites, bas.model_copy(update={"mots": mots})]
+
+    modele = fichier("100001", "500,00", 0)
+    places = {"solde": [m.id for m in modele[1].mots if m.texte == "500,00"]}
+    document = Document(document="x", pages=fichier("100002", "80,00", ajoutees))
+    lu = analyse.analyser(document, [TYPE], "releve")
+    solde = memoire.completer(lu, TYPE, [Exemple(modele, places)]).champs[2]
+    assert (solde.valeur, solde.modele) == ("80.00", "memoire")
+    assert solde.mots[0].startswith(f"p{ajoutees + 2}")
+    assert solde.raison == memoire.A_CONFIRMER, "une seule correction compte une fois"

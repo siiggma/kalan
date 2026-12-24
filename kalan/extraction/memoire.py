@@ -57,20 +57,21 @@ class _Lu:
 
 def completer(document: Document, attendu: TypeAttendu, exemples: Sequence[Exemple]) -> Document:
     """Remplace ce que les règles ont trouvé, là où une personne les a déjà corrigées."""
-    pages = {p.numero: p for p in document.pages}
+    pages = [(p, _imprimes(p)) for p in document.pages]
     lus: dict[str, list[_Lu]] = {}
     for exemple in exemples:
         for modele in exemple.pages:
-            page = pages.get(modele.numero)
             ici = {
                 cle: mots
                 for cle, ids in exemple.places.items()
                 if (mots := [m for m in modele.mots if m.id in ids])
             }
             choisis = {m.id for mots in ici.values() for m in mots}
-            reperes = _comparer(modele, page, choisis) if page and ici else None
-            if page is None or reperes is None:
+            fin = modele.numero == max(p.numero for p in exemple.pages)
+            trouvee = _page_semblable(modele, fin, pages, choisis) if ici else None
+            if trouvee is None:
                 continue
+            page, reperes = trouvee
             for cle, mots in ici.items():
                 champ = attendu.champ(cle)
                 if champ and not champ.manuscrit and (lu := _relire(champ, mots, reperes, page)):
@@ -105,13 +106,27 @@ def _choisir(champ: Champ, lus: Sequence[_Lu]) -> Champ:
     )
 
 
-def _comparer(modele: Page, page: Page, choisis: Set[str]) -> list[_Glissement] | None:
-    """Vide si la présentation est différente, ou s'il y a trop peu de mots pour le dire."""
+def _page_semblable(
+    modele: Page, fin: bool, pages: Sequence[tuple[Page, Mapping[str, Mot]]], choisis: Set[str]
+) -> tuple[Page, list[_Glissement]] | None:
+    """La page la plus proche de l'exemple. Un total change de page quand la facture s'allonge."""
     # Une valeur corrigée change d'un document à l'autre : elle n'est pas un repère.
     attendus = {t: m for t, m in _imprimes(modele).items() if m.id not in choisis}
-    presents = _imprimes(page)
     if len(attendus) < _REPERES:
         return None
+    lues = [(p, r) for p, imprimes in pages if (r := _comparer(attendus, imprimes)) is not None]
+    derniere = max((p.numero for p, _ in pages), default=0)
+
+    def rang(lue: tuple[Page, list[_Glissement]]) -> tuple[int, bool, bool]:
+        numero = lue[0].numero
+        # À égalité, la fin d'un document correspond à la fin de l'exemple, puis le même numéro.
+        return len(lue[1]), fin and numero == derniere, numero == modele.numero
+
+    return max(lues, key=rang, default=None)
+
+
+def _comparer(attendus: Mapping[str, Mot], presents: Mapping[str, Mot]) -> list[_Glissement] | None:
+    """Vide si la présentation est différente, ou s'il y a trop peu de mots pour le dire."""
     communs = []
     for texte, mot in attendus.items():
         autre = presents.get(texte)
