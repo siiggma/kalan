@@ -27,6 +27,8 @@ document = Kalan().lire("fichier.pdf")
 print(document.texte())
 ```
 
+`lire(fichier, voir)` donne aussi l'image JPEG de chaque page à la fonction `voir(numero, image)`. L'image est redressée : la position des mots s'y applique directement.
+
 ## Reconnaître et extraire
 
 `types.json` décrit les documents attendus : titres, libellés des champs et contrôles.

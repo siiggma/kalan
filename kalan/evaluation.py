@@ -4,7 +4,7 @@
 `{"type": "facture", "champs": {"numero_facture": "F-1"}}`.
 """
 
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
@@ -23,6 +23,12 @@ class Reponse(BaseModel):
     """Un champ absent du document est vide : inventer une valeur est une erreur."""
 
 
+class MesureChamp(BaseModel):
+    cle: str
+    total: int = 0
+    exacts: int = 0
+
+
 class Mesure(BaseModel):
     type: str
     documents: int = 0
@@ -32,9 +38,10 @@ class Mesure(BaseModel):
     sans_intervention: int = 0
     erreurs_invisibles: int = 0
     """Documents faux que rien n'a signalé. Ils arriveraient tels quels dans la GED."""
+    par_champ: list[MesureChamp] = []
 
 
-def jeu(dossier: Path) -> Iterable[tuple[Path, Reponse]]:
+def jeu(dossier: Path) -> Iterator[tuple[Path, Reponse]]:
     for reponse in sorted(dossier.rglob("*.json")):
         fichier = reponse.with_suffix("")
         if fichier.is_file():
@@ -42,23 +49,33 @@ def jeu(dossier: Path) -> Iterable[tuple[Path, Reponse]]:
 
 
 def evaluer(
-    exemples: Iterable[tuple[Path, Reponse]],
-    types: Sequence[TypeAttendu],
-    lire: Callable[[Path], Document],
+    exemples: Iterable[tuple[Document, Reponse]], types: Sequence[TypeAttendu]
 ) -> list[Mesure]:
+    """Les documents sont déjà lus, mais pas encore analysés."""
     mesures: dict[str, Mesure] = {}
-    for fichier, reponse in exemples:
+    for lu, reponse in exemples:
         mesure = mesures.setdefault(reponse.type, Mesure(type=reponse.type))
-        document = analyse.analyser(lire(fichier), types)
+        document = analyse.analyser(lu, types)
         code = document.type.valeur if document.type else None
         lus = {c.cle: c.valeur or "" for c in document.champs}
-        exacts = [lus.get(cle, "") == valeur for cle, valeur in reponse.champs.items()]
-        juste = code == reponse.type and all(exacts)
+        exacts = {cle: lus.get(cle, "") == valeur for cle, valeur in reponse.champs.items()}
+        juste = code == reponse.type and all(exacts.values())
         passe = not doutes.chercher(document, analyse.trouver(types, code))
         mesure.documents += 1
         mesure.types_exacts += code == reponse.type
         mesure.champs += len(exacts)
-        mesure.champs_exacts += sum(exacts)
+        mesure.champs_exacts += sum(exacts.values())
+        for cle, exact in exacts.items():
+            _compter(mesure, cle, exact)
         mesure.sans_intervention += passe
         mesure.erreurs_invisibles += passe and not juste
     return list(mesures.values())
+
+
+def _compter(mesure: Mesure, cle: str, exact: bool) -> None:
+    champ = next((c for c in mesure.par_champ if c.cle == cle), None)
+    if champ is None:
+        champ = MesureChamp(cle=cle)
+        mesure.par_champ.append(champ)
+    champ.total += 1
+    champ.exacts += exact

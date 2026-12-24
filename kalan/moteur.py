@@ -9,6 +9,9 @@ from contextlib import closing
 from itertools import batched
 from pathlib import Path
 
+import cv2
+import numpy as np
+
 from kalan import analyse, langue, profils
 from kalan.controle.regles import Contexte
 from kalan.erreurs import CodeErreur, ErreurKalan
@@ -22,6 +25,10 @@ from kalan.types import TypeAttendu
 
 LANGUES = ("fr", "en")
 _SCORE_FLOU = 0.75
+_COTE_APERCU = 1800
+
+Voir = Callable[[int, bytes], None]
+"""Reçoit le numéro et l'image JPEG de chaque page, redressée comme les positions des mots."""
 
 
 class Kalan:
@@ -41,7 +48,7 @@ class Kalan:
         self._fabrique = ocr
         self._libres: queue.SimpleQueue[MoteurOcr] = queue.SimpleQueue()
 
-    def lire(self, chemin: str | Path) -> Document:
+    def lire(self, chemin: str | Path, voir: Voir | None = None) -> Document:
         """Lit un fichier. L'original n'est jamais modifié."""
         chemin = Path(chemin)
         format_reel = verifier(chemin, self.limites)
@@ -50,9 +57,9 @@ class Kalan:
         document = Document(document=empreinte[:16])
         with (
             tempfile.TemporaryDirectory(prefix="kalan-", ignore_cleanup_errors=True) as dossier,
-            closing(self._ouvrir(chemin, format_reel, Path(dossier))) as sources,
+            closing(self._ouvrir(chemin, format_reel, Path(dossier), bool(voir))) as sources,
         ):
-            document.pages = self._lire_pages(sources, document.avertissements)
+            document.pages = self._lire_pages(sources, document.avertissements, voir)
         if format_reel in (Format.EXCEL, Format.EXCEL_ANCIEN):
             document.avertissements += [
                 f"Page {page.numero} : un nombre est caché, sa colonne est trop étroite"
@@ -71,47 +78,56 @@ class Kalan:
         """Reconnaît le type, extrait les champs et les contrôle."""
         return analyse.analyser(document, types, type_impose, contexte)
 
-    def _ouvrir(self, chemin: Path, format_reel: Format, dossier: Path) -> Generator[PageSource]:
+    def _ouvrir(
+        self, chemin: Path, format_reel: Format, dossier: Path, montrer: bool
+    ) -> Generator[PageSource]:
         if format_reel is Format.IMAGE:
             return images.ouvrir(chemin, self.limites)
         if format_reel.bureautique:
             chemin = bureautique.convertir(chemin, format_reel, dossier)
-        return pdf.ouvrir(chemin, self.limites)
+        return pdf.ouvrir(chemin, self.limites, montrer)
 
-    def _lire_pages(self, sources: Iterator[PageSource], avertissements: list[str]) -> list[Page]:
+    def _lire_pages(
+        self, sources: Iterator[PageSource], avertissements: list[str], voir: Voir | None
+    ) -> list[Page]:
         pages: list[Page] = []
         largeur = self.profil.pages_en_parallele
         with ThreadPoolExecutor(largeur) as fils:
             # Les pages sont préparées par petits groupes, pour borner la mémoire.
             for groupe in batched(sources, largeur):
-                for source, page in zip(groupe, fils.map(self._lire_page, groupe), strict=True):
+                for source, lue in zip(groupe, fils.map(self._lire_page, groupe), strict=True):
+                    page, image = lue
                     pages.append(page)
+                    if voir and image is not None:
+                        voir(page.numero, _apercu(image))
                     if source.texte_invisible:
                         avertissements.append(
                             f"Page {page.numero} : le texte vient d'un OCR fait avant Kalan"
                         )
         return pages
 
-    def _lire_page(self, source: PageSource) -> Page:
+    def _lire_page(self, source: PageSource) -> tuple[Page, Image | None]:
         page = Page(numero=source.numero, largeur=source.largeur, hauteur=source.hauteur)
         if source.erreur:
-            return _illisible(page, source.erreur)
+            return _illisible(page, source.erreur), None
+        image = source.image
         if source.mots is not None:
             page.source = "texte"
             page.mots = [
                 Mot(id=_id(page, i), texte=m.texte, position=m.position, score=None)
                 for i, m in enumerate(source.mots, 1)
             ]
-        elif source.image is not None:
-            self._lire_image(page, source.image)
+        elif image is not None:
+            image = self._lire_image(page, image)
         page.langue = langue.reconnaitre((m.texte for m in page.mots), self.langues)
-        return page
+        return page, image
 
-    def _lire_image(self, page: Page, image: Image) -> None:
+    def _lire_image(self, page: Page, image: Image) -> Image:
+        """Remplit la page, et rend son image redressée."""
         page.source = "ocr"
         if nettoyage.est_vide(image):
             _illisible(page, "Page vide")
-            return
+            return image
         ocr = self._emprunter()
         try:
             prete = nettoyage.preparer(image, ocr)
@@ -140,6 +156,7 @@ class Kalan:
         elif prete.nettete < nettoyage.SEUIL_NETTETE and _score_moyen(page) < _SCORE_FLOU:
             # Les mots sont gardés : ils peuvent aider la personne qui vérifie.
             _illisible(page, "Scan trop flou")
+        return prete.image
 
     def _emprunter(self) -> MoteurOcr:
         """Un moteur par page en cours. Le premier n'est chargé que s'il faut un OCR."""
@@ -160,6 +177,14 @@ def _fraction(valeur: float) -> float:
 def _illisible(page: Page, message: str) -> Page:
     page.erreur = ErreurPage(code=CodeErreur.PAGE_ILLISIBLE, message=message)
     return page
+
+
+def _apercu(image: Image) -> bytes:
+    echelle = min(1.0, _COTE_APERCU / max(image.shape[:2]))
+    if echelle < 1:
+        reduite = cv2.resize(image, None, fx=echelle, fy=echelle, interpolation=cv2.INTER_AREA)
+        image = np.asarray(reduite, dtype=np.uint8)
+    return cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 80])[1].tobytes()
 
 
 def _score_moyen(page: Page) -> float:

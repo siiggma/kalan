@@ -3,10 +3,12 @@
 import json
 import subprocess
 import sys
+from io import BytesIO
 from pathlib import Path
 
 import fabrique
 import pytest
+from PIL import Image
 
 from kalan import Document, Kalan, langue, profils
 from kalan.commandes import principal
@@ -60,6 +62,24 @@ def test_meme_fichier_meme_identifiant(tmp_path: Path) -> None:
     deux.write_bytes(un.read_bytes())
     moteur = Kalan(profil="cpu_8go")
     assert moteur.lire(un).document == moteur.lire(deux).document
+
+
+def test_image_de_chaque_page_redressee(tmp_path: Path) -> None:
+    """L'image montrée doit avoir la forme de la page lue, sinon les mots seraient décalés."""
+    chemin = fabrique.pdf(
+        tmp_path / "a.pdf", [["Bonjour"], fabrique.scan().rotate(90, expand=True)]
+    )
+    vues: dict[int, bytes] = {}
+    document = Kalan(profil="cpu_8go").lire(chemin, vues.__setitem__)
+    assert sorted(vues) == [1, 2]
+    assert [p.source for p in document.pages] == ["texte", "ocr"]
+    for page in document.pages:
+        with Image.open(BytesIO(vues[page.numero])) as image:
+            assert image.format == "JPEG"
+            assert max(image.size) <= 1800
+            assert image.width / image.height == pytest.approx(
+                page.largeur / page.hauteur, rel=0.01
+            )
 
 
 @pytest.mark.parametrize("profil", ["cpu_8go", "cpu_16go"])

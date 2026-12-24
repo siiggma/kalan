@@ -90,7 +90,7 @@ def _analyser(choix: argparse.Namespace) -> int:
     for champ in document.champs:
         print(f"{champ.cle} : {champ.valeur or f'vide ({champ.raison})'}")
     for doute in doutes.chercher(document, analyse.trouver(types, code)):
-        print(f"À vérifier : {doute}")
+        print(f"À vérifier : {doute.message}")
     return 0
 
 
@@ -99,8 +99,9 @@ def _evaluer(choix: argparse.Namespace) -> int:
     if types is None:
         return 1
     try:
-        exemples = list(evaluation.jeu(choix.dossier))
-        mesures = evaluation.evaluer(exemples, types, Kalan(profil=choix.profil).lire)
+        moteur = Kalan(profil=choix.profil)
+        exemples = ((moteur.lire(f), reponse) for f, reponse in evaluation.jeu(choix.dossier))
+        mesures = evaluation.evaluer(exemples, types)
     except (ErreurKalan, ValidationError) as erreur:
         print(f"Évaluation arrêtée : {erreur}", file=sys.stderr)
         return 1

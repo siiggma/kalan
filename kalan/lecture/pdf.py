@@ -29,7 +29,7 @@ class MotTexte:
 
 @dataclass(frozen=True)
 class PageSource:
-    """Une page prête à lire : `mots` si le fichier contient du texte, sinon `image`."""
+    """Une page prête à lire. Quand `mots` est rempli, `image` sert seulement à la montrer."""
 
     numero: int
     largeur: float
@@ -40,7 +40,8 @@ class PageSource:
     erreur: str | None = None
 
 
-def ouvrir(chemin: Path, limites: Limites) -> Generator[PageSource]:
+def ouvrir(chemin: Path, limites: Limites, montrer: bool = False) -> Generator[PageSource]:
+    """`montrer` : dessiner aussi les pages dont le texte est déjà dans le fichier."""
     try:
         # Les octets sont chargés : sous Windows, le fichier d'origine reste ainsi libre.
         pdf = pdfium.PdfDocument(chemin.read_bytes())
@@ -57,19 +58,18 @@ def ouvrir(chemin: Path, limites: Limites) -> Generator[PageSource]:
                 f"{len(pdf)} pages, pour une limite de {limites.pages}",
             )
         for index in range(len(pdf)):
-            yield _lire_page(pdf, index, limites)
+            yield _lire_page(pdf, index, limites, montrer)
 
 
-def _lire_page(pdf: Any, index: int, limites: Limites) -> PageSource:
+def _lire_page(pdf: Any, index: int, limites: Limites, montrer: bool) -> PageSource:
     numero = index + 1
     try:
         with closing(pdf[index]) as page:
             largeur, hauteur = page.get_size()
             mots = _mots(page)
             if _texte_suffisant(page, mots):
-                return PageSource(
-                    numero, largeur, hauteur, mots=mots, texte_invisible=_invisible(page)
-                )
+                image = _image(page, limites) if montrer else None
+                return PageSource(numero, largeur, hauteur, mots, image, _invisible(page))
             return PageSource(numero, largeur, hauteur, image=_image(page, limites))
     except pdfium.PdfiumError:
         return PageSource(numero, 0.0, 0.0, erreur="Page abîmée dans le PDF")

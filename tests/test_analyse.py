@@ -33,6 +33,10 @@ def page(*lignes: str, numero: int = 1, score: float = 0.99, langue: str | None 
     return Page(numero=numero, largeur=600, hauteur=800, langue=langue, source="ocr", mots=mots)
 
 
+def douter(document: Document, attendu: TypeAttendu | None) -> list[str]:
+    return [d.message for d in doutes.chercher(document, attendu)]
+
+
 def champ(cle: str, genre: str, *libelles: str, **autres: object) -> dict[str, object]:
     return {"cle": cle, "nom": cle, "genre": genre, "libelles": list(libelles), **autres}
 
@@ -109,7 +113,7 @@ def test_facture_complete() -> None:
     assert document.type and document.type.valeur == "facture"
     assert valeurs(document) == ATTENDU
     assert document.controles == []
-    assert doutes.chercher(document, FACTURE) == []
+    assert douter(document, FACTURE) == []
     numero = document.champs[0]
     assert numero.texte_lu == "F-2026/0042"
     assert numero.modele == "regles"
@@ -120,10 +124,10 @@ def test_facture_complete() -> None:
 def test_type_inconnu_ou_hesitant() -> None:
     document = lire(page("Bonjour"))
     assert document.type and document.type.valeur is None
-    assert doutes.chercher(document, None) == ["Type de document non reconnu"]
+    assert douter(document, None) == ["Type de document non reconnu"]
     hesitant = lire(page("Facture", "Demande de crédit"))
     assert hesitant.type and hesitant.type.score == 0.5
-    assert "Type à confirmer" in doutes.chercher(hesitant, FACTURE)[0]
+    assert "Type à confirmer" in douter(hesitant, FACTURE)[0]
 
 
 def test_titre_mal_lu() -> None:
@@ -137,7 +141,7 @@ def test_champ_absent_reste_vide_avec_une_raison() -> None:
     assert par_cle["numero"].valeur is None
     assert par_cle["numero"].raison == "Libellé introuvable"
     assert par_cle["date"].raison == "Aucune valeur près du libellé"
-    assert "numero : Libellé introuvable" in doutes.chercher(document, FACTURE)
+    assert "numero : Libellé introuvable" in douter(document, FACTURE)
 
 
 def test_valeur_sous_le_libelle() -> None:
@@ -199,7 +203,7 @@ def test_score_de_la_lecture() -> None:
     incertaine = page(*("FACTURE", "Facture n° : F-1"), score=0.6)
     document = lire(incertaine)
     assert document.champs[0].score == 0.6
-    assert "numero : lecture peu sûre" in doutes.chercher(document, FACTURE)
+    assert "numero : lecture peu sûre" in douter(document, FACTURE)
 
 
 def test_expression_sans_fin_abandonnee() -> None:
@@ -216,12 +220,12 @@ def test_page_illisible_est_un_doute() -> None:
         hauteur=1,
         erreur=ErreurPage(code=CodeErreur.PAGE_ILLISIBLE, message="Scan trop flou"),
     )
-    assert "Page 2 : Scan trop flou" in doutes.chercher(lire(PAGE, mauvaise), FACTURE)
+    assert "Page 2 : Scan trop flou" in douter(lire(PAGE, mauvaise), FACTURE)
 
 
 def test_type_toujours_verifie() -> None:
     kyc = FACTURE.model_copy(update={"toujours_verifier": True})
-    assert doutes.chercher(lire(PAGE), kyc) == ["Ce type est toujours vérifié par une personne"]
+    assert douter(lire(PAGE), kyc) == ["Ce type est toujours vérifié par une personne"]
 
 
 # Contrôles
@@ -373,14 +377,17 @@ def test_script_modifie_seulement_les_champs_permis() -> None:
 def test_mesure_les_erreurs_invisibles() -> None:
     pages = {"bon": PAGE, "faux": PAGE, "vide": page("FACTURE")}
     exemples = [
-        (Path("bon"), Reponse(type="facture", champs=ATTENDU)),
-        (Path("faux"), Reponse(type="facture", champs=ATTENDU | {"client": "Autre nom"})),
-        (Path("vide"), Reponse(type="facture", champs={"numero": "", "date": ""})),
+        ("bon", Reponse(type="facture", champs=ATTENDU)),
+        ("faux", Reponse(type="facture", champs=ATTENDU | {"client": "Autre nom"})),
+        ("vide", Reponse(type="facture", champs={"numero": "", "date": ""})),
     ]
-    mesure = evaluer(exemples, TYPES, lambda c: Document(document="x", pages=[pages[str(c)]]))[0]
+    lus = [(Document(document=nom, pages=[pages[nom]]), reponse) for nom, reponse in exemples]
+    mesure = evaluer(lus, TYPES)[0]
     assert (mesure.documents, mesure.types_exacts) == (3, 3)
     assert (mesure.champs, mesure.champs_exacts) == (16, 15)
     assert (mesure.sans_intervention, mesure.erreurs_invisibles) == (2, 1)
+    client = next(c for c in mesure.par_champ if c.cle == "client")
+    assert (client.exacts, client.total) == (1, 2)
 
 
 def test_commandes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
