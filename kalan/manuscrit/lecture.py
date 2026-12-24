@@ -7,7 +7,7 @@ import numpy as np
 
 from kalan.extraction import dates
 from kalan.extraction.regles import respecte
-from kalan.manuscrit import Ecrit, LecteurManuscrit, zones
+from kalan.manuscrit import ILLISIBLE, Ecrit, LecteurManuscrit, zones
 from kalan.manuscrit.zones import Zone
 from kalan.modeles import Champ, Document, Mot, Page
 from kalan.ocr import Image
@@ -71,8 +71,7 @@ def _lire_un(
         position, coupe = trace
         ecrit = lecteur.lire(coupe)
         if not ecrit.texte.strip() or not ecrit.complet:
-            raison = "L'écriture n'a pas pu être lue"
-            return vide.model_copy(update={"modele": lecteur.nom, "raison": raison}), None
+            return vide.model_copy(update={"modele": lecteur.nom, "raison": ILLISIBLE}), None
         texte = " ".join(ecrit.texte.split())
         mot = Mot(
             id=f"p{zone.page}h{rang}",

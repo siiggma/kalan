@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 
+from kalan.manuscrit import A_LIRE, ILLISIBLE
 from kalan.modeles import Champ, Document
 from kalan.types import ChampAttendu, TypeAttendu
 
@@ -40,6 +41,9 @@ def chercher(document: Document, attendu: TypeAttendu | None) -> list[Doute]:
 def _sur_un_champ(champ: ChampAttendu, lu: Champ) -> str | None:
     if champ.manuscrit and lu.origine == "recuperation" and (lu.valeur or lu.texte_lu):
         return lu.raison or "écrit à la main, à confirmer"
+    if lu.raison in (A_LIRE, ILLISIBLE):
+        # Même facultatif : quelque chose est peut-être écrit, et personne ne l'a lu.
+        return lu.raison
     if lu.valeur is None:
         # Un champ facultatif absent est normal. Un texte lu mais refusé ne l'est pas.
         return lu.raison or "valeur absente" if champ.obligatoire or lu.texte_lu else None

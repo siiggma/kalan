@@ -123,6 +123,11 @@ def test_une_personne_verifie_toujours() -> None:
     ]
 
 
+def test_un_champ_pas_encore_lu_est_signale_meme_facultatif() -> None:
+    messages = [d.message for d in doutes.chercher(formulaire().analyser(), DEMANDE)]
+    assert "Nom : Champ écrit à la main, pas encore lu" in messages
+
+
 def test_ligne_a_remplir_laissee_vide() -> None:
     feuille = formulaire().ligne(360, 540, 680)
     lecteur = Lecteur()

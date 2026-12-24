@@ -8,6 +8,7 @@ Relevé du 24 décembre 2026, d'après les fiches des paquets sur PyPI et les fi
 | --- | --- | --- | --- |
 | PP-OCRv6 small, détection et lecture | Texte imprimé | Apache 2.0 | Livré dans `rapidocr` 3.10.1 |
 | ch_ppocr_mobile_v2.0_cls | Sens des lignes | Apache 2.0 | Livré dans `rapidocr` 3.10.1 |
+| GLM-OCR, version compressée | Texte manuscrit | MIT | Pas dans ce dépôt ; [fichiers GGUF](https://huggingface.co/ggml-org/GLM-OCR-GGUF) à installer à part |
 
 La déclaration de licence des modèles est dans le fichier `MODEL_LICENSES.md` du paquet `rapidocr`.
 
@@ -32,9 +33,12 @@ La déclaration de licence des modèles est dans le fichier `MODEL_LICENSES.md` 
 - `certifi` et `tqdm` contiennent du code sous MPL 2.0. La vente est permise ; une modification de leurs fichiers devrait être publiée.
 - `openvino-telemetry` (Apache 2.0) est installé avec OpenVINO. Kalan l'empêche de se charger, car il envoie des statistiques sur Internet.
 
-## Programme externe
+## Programmes externes
 
-LibreOffice (MPL 2.0) est lancé comme programme séparé. Il n'est pas inclus dans ce dépôt.
+Chacun est lancé comme programme séparé. Aucun n'est inclus dans ce dépôt.
+
+- LibreOffice (MPL 2.0) convertit les fichiers bureautiques.
+- `llama-server`, de llama.cpp (MIT), fait tourner GLM-OCR.
 
 ## Écarté
 

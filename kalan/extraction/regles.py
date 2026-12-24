@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import regex
 
 from kalan.extraction import dates
+from kalan.manuscrit import A_LIRE
 from kalan.modeles import Champ, Mot, Page
 from kalan.texte import Ligne, assembler, lignes, ressemble, simplifier
 from kalan.types import ChampAttendu, TypeAttendu
@@ -19,7 +20,6 @@ _A_DROITE, _EN_DESSOUS = 0.95, 0.85
 _LIBELLE_MAL_LU = 0.8
 _DOUTE = 0.5
 _LIGNES_DESSOUS = 2
-A_LIRE = "Champ écrit à la main, pas encore lu"
 _DELAI = 0.5
 """Secondes. Une expression mal écrite peut demander un temps presque infini."""
 

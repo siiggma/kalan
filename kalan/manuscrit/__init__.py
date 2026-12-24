@@ -5,6 +5,9 @@ from typing import Protocol
 
 from kalan.ocr import Image
 
+A_LIRE = "Champ écrit à la main, pas encore lu"
+ILLISIBLE = "L'écriture n'a pas pu être lue"
+
 
 @dataclass(frozen=True)
 class Ecrit:
