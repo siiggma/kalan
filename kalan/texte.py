@@ -68,3 +68,17 @@ def ressemble(a: str, b: str) -> bool:
     if a == b:
         return True
     return min(len(a), len(b)) >= 6 and SequenceMatcher(None, a, b).ratio() >= 0.83
+
+
+def contient(ligne: str, cherche: str) -> bool:
+    """Les mots cherchés se suivent dans la ligne, malgré une lettre mal lue."""
+    mots, voulus = _mots(ligne), _mots(cherche)
+    taille = len(voulus)
+    return taille > 0 and any(
+        all(ressemble(a, b) for a, b in zip(mots[i : i + taille], voulus, strict=True))
+        for i in range(len(mots) - taille + 1)
+    )
+
+
+def _mots(texte: str) -> list[str]:
+    return "".join(c if c.isalnum() else " " for c in texte).split()
