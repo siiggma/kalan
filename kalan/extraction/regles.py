@@ -30,6 +30,8 @@ _MOTIFS = {
     r"(?![\w]|[.,]\d| ?%)",
     GenreChamp.OUI_NON: r"(?<!\w)(?:oui|non|yes|no)(?!\w)",
 }
+_MONNAIE = re.compile(r"[€$£]|(?<![^\W\d_])(?:F ?CFA|XOF|XAF|EUR|USD)(?!\w)", re.I)
+_PREFIXE = re.compile(r"^n[°ºo]\s*(?=\w*\d)", re.I)
 _LIAISON = re.compile(r"(?:[\s:=.–—_*]|-(?!\d))*")
 
 
@@ -231,6 +233,17 @@ def _valeur(
     if valeur is None:
         return _Candidat(texte, None, mots, 0, rang, raison)
     return _Candidat(texte, valeur, mots, min(score, _DOUTE) if raison else score, rang, raison)
+
+
+def isoler(genre: GenreChamp, texte: str) -> str:
+    """Retire la monnaie d'un montant, et le « n° » collé à un numéro."""
+    if genre is GenreChamp.NUMERO:
+        return _PREFIXE.sub("", texte)
+    if genre is GenreChamp.MONTANT:
+        trouves = re.findall(_MOTIFS[genre], _MONNAIE.sub(" ", texte))
+        # Deux montants dans la même zone : une personne choisit.
+        return trouves[0] if len(trouves) == 1 else texte
+    return texte
 
 
 def _reperer(ligne: Ligne, debut: int, fin: int, champ: ChampAttendu) -> tuple[int, int] | None:

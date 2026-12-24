@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from statistics import median
 
 from kalan.extraction.conversion import convertir
+from kalan.extraction.regles import isoler
 from kalan.modeles import Champ, Document, Mot, Page
 from kalan.texte import simplifier
 from kalan.types import ChampAttendu, TypeAttendu
@@ -157,7 +158,7 @@ def _relire(
     mots = _dans(page, (gauche + dx, haut + dy, droite + dx, bas + dy), {c.mot for c in communs})
     if not mots:
         return None
-    texte = " ".join(m.texte for m in mots)
+    texte = isoler(champ.genre, " ".join(m.texte for m in mots))
     valeur, raison = convertir(champ, texte, page.langue)
     score = min([_SCORE, *(m.score for m in mots if m.score is not None)])
     return _Lu(texte, valeur, raison, mots, score)
