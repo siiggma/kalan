@@ -63,13 +63,17 @@ class KalanEngine:
         delai: float = 90,
         autorite: Path | None = None,
         correlation: str | None = None,
+        reseau_prive: bool = False,
     ) -> None:
-        """`autorite` : certificat de l'entreprise, si celui du service n'est pas public."""
+        """`autorite` : certificat de l'entreprise, si celui du service n'est pas public.
+
+        `reseau_prive` : le service est sur la même machine, dans un autre conteneur.
+        """
         parties = urlsplit(adresse)
         locale = parties.hostname in ("127.0.0.1", "::1", "localhost")
         if parties.scheme not in ("http", "https") or not parties.hostname:
             raise ValueError("Adresse de Kalan Engine mal écrite")
-        if parties.scheme == "http" and not locale:
+        if parties.scheme == "http" and not (locale or reseau_prive):
             raise ValueError("Une adresse sur le réseau doit être en HTTPS")
         self._parties, self._cle, self._delai = parties, cle, delai
         self._correlation = correlation
@@ -86,8 +90,9 @@ class KalanEngine:
         chemin = fichier or fichier_de_connexion()
         try:
             lu = json.loads(chemin.read_text(encoding="utf-8"))
-            return cls(lu["adresse"], lu["cle"], **reglages)
-        except (OSError, KeyError, TypeError, json.JSONDecodeError):
+            prive = bool(lu.get("reseau_prive"))
+            return cls(lu["adresse"], lu["cle"], reseau_prive=prive, **reglages)
+        except (OSError, KeyError, TypeError, AttributeError, json.JSONDecodeError):
             raise ServiceInjoignable from None
 
     def __enter__(self) -> Self:

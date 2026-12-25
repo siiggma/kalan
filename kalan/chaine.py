@@ -5,6 +5,8 @@
 3. Les preuves : le calcul, puis les clés des IBAN et des SIRET.
 4. Un modèle libre, seulement pour ce que rien n'a prouvé.
 5. Les contrôles, sur les valeurs finales.
+
+Les lignes des tableaux sont rendues à part : elles ne remplissent aucun champ.
 """
 
 import logging
@@ -14,7 +16,7 @@ from dataclasses import dataclass
 from kalan import analyse
 from kalan.appris import ModeleAppris
 from kalan.controle.regles import Contexte, prouves
-from kalan.extraction import calcul, cles, libre, memoire
+from kalan.extraction import calcul, cles, libre, memoire, tableau
 from kalan.extraction.libre import LecteurLibre
 from kalan.extraction.memoire import Exemple
 from kalan.modeles import Document
@@ -57,6 +59,7 @@ def extraire(
     """Sans les contrôles : l'application les fait plus tard, avec les autres documents."""
     aides = aides or Aides()
     # Les contrôles d'un type servent de preuves plus bas, mais ses scripts ne sont pas lancés ici.
+    document = avec_tableaux(document)
     muets = [t.model_copy(update={"controles": []}) for t in types]
     lu = analyse.analyser(
         document,
@@ -74,6 +77,10 @@ def extraire(
     lu = calcul.completer(lu, attendu)
     lu = cles.completer(lu, attendu)
     return _avec_libre(lu, attendu, aides.libre) if aides.libre else lu
+
+
+def avec_tableaux(document: Document) -> Document:
+    return document.model_copy(update={"tableaux": tableau.chercher(document.pages)})
 
 
 def _avec_libre(lu: Document, attendu: TypeAttendu, lecteur: LecteurLibre) -> Document:

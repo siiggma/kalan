@@ -10,7 +10,8 @@ import pytest
 
 from kalan import analyse
 from kalan.controle import doutes
-from kalan.manuscrit import Ecrit, LectureIndisponible, lecture, zones
+from kalan.llama import LectureIndisponible
+from kalan.manuscrit import Ecrit, lecture, zones
 from kalan.manuscrit.glm import GlmOcr
 from kalan.modeles import Document, Mot, Page
 from kalan.ocr import Image

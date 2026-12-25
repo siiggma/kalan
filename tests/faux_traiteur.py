@@ -3,14 +3,17 @@
 import os
 import socket
 import time
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from kalan.contrat import Resultat
 from kalan.erreurs import CodeErreur, ErreurKalan
-from kalan.manuscrit import Ecrit
+from kalan.extraction.second import Question, SecondLecteur
+from kalan.llama import LectureIndisponible
+from kalan.manuscrit import Ecrit, LecteurManuscrit
 from kalan.modeles import Document, Mot, Page
 from kalan.ocr import Image
-from kalan.service.ouvrier import ALaMain, Dire, Imprime, Outils, Travail
+from kalan.service.ouvrier import Dire, Imprime, Lent, Outils, Travail
 
 
 class Faux:
@@ -70,11 +73,25 @@ class SansReseau(Imprime):
         super().__init__(outils)
 
 
-class FausseEcriture(ALaMain):
-    nom = "faux"
+class FausseEcriture(Lent):
+    def _glm(self) -> LecteurManuscrit:
+        return Main()
 
-    def _ouvrir(self) -> "FausseEcriture":  # type: ignore[override]
-        return self
+    def _nuextract(self) -> SecondLecteur:
+        return Relecture()
+
+
+class Main:
+    nom = "faux"
 
     def lire(self, image: Image) -> Ecrit:
         return Ecrit("Essai Marie", 0.6)
+
+
+class Relecture:
+    nom = "relecture"
+
+    def lire(self, textes: Sequence[str], questions: Mapping[str, Question]) -> dict[str, str]:
+        if any("sans second" in t for t in textes):
+            raise LectureIndisponible("arrêté")
+        return {"numero_de_facture": "FA-1", "client": "Personne Absente"}

@@ -32,10 +32,11 @@ from kalan.contrat import (
     Options,
     Traitement,
 )
+from kalan.extraction.second import ABSENT
 from kalan.service import demarrage
 from kalan.service.api import Service, creer
 from kalan.service.equipe import Reglages
-from kalan.service.ouvrier import Fabrique, Imprime, Manuscrit, Outils
+from kalan.service.ouvrier import Fabrique, Imprime, Manuscrit, Outils, Second
 from kalan.service.suivi import Durees, Suivi
 from kalan.types import TypeAttendu
 
@@ -83,10 +84,12 @@ def lancer(
     durees: Durees | None = None,
     attente_max: int = 1000,
     manuscrit: bool = False,
+    second: bool = False,
 ) -> Iterator[Essai]:
     profil = demarrage.preparer(dossier, "cpu_8go").reglages.outils.profil
     rien = Manuscrit(dossier, dossier, dossier) if manuscrit else None
-    outils = Outils(profil, modeles=dossier / "modeles", manuscrit=rien)
+    autre = Second(dossier, dossier) if second else None
+    outils = Outils(profil, modeles=dossier / "modeles", manuscrit=rien, second=autre)
     reglages = Reglages(outils, lecteurs, duree_max, fabrique_, FausseEcriture)
     essai = Essai(dossier, reglages, durees or Durees(), attente_max)
     essai.demarrer()
@@ -435,6 +438,15 @@ def test_le_client_refuse_une_adresse_sans_chiffrement(adresse: str) -> None:
         KalanEngine(adresse, "cle")
 
 
+def test_deux_conteneurs_de_la_meme_machine(tmp_path: Path) -> None:
+    fichier = tmp_path / "connexion.json"
+    demarrage.creer_cle(tmp_path / "s", "colibri", fichier, "http://kalan:8460", True)
+    KalanEngine.local(fichier).__exit__(None, None, None)
+    demarrage.creer_cle(tmp_path / "s", "autre", tmp_path / "b.json", "http://kalan:8460")
+    with pytest.raises(ValueError):
+        KalanEngine.local(tmp_path / "b.json")
+
+
 def test_ecoute_sur_le_reseau_sans_certificat_refusee(tmp_path: Path) -> None:
     service = demarrage.preparer(tmp_path, "cpu_8go")
     with pytest.raises(demarrage.ReglageRefuse):
@@ -527,6 +539,49 @@ def test_le_manuscrit_passe_par_l_autre_file(tmp_path: Path) -> None:
     assert lus == {"dossier": ("100001", "regles"), "nom": ("Essai Marie", "faux")}
     assert {"lecture", "analyse", "manuscrit"} == set(resultat.durees_ms)
     assert "Le document contient du manuscrit" in [d.message for d in resultat.doutes]
+
+
+RELIRE = Options(second_lecteur="si_doute")
+
+
+def test_le_second_lecteur_aide_seulement_un_document_douteux(tmp_path: Path) -> None:
+    numero = {"cle": "numero", "nom": "Numéro de facture", "genre": "numero", "obligatoire": True}
+    types = [
+        TypeAttendu.model_validate(
+            {"code": "f", "nom": "F", "titres": ["Facture"], "champs": [numero]}
+        )
+    ]
+    sur = TypeAttendu.model_validate(
+        {"code": "f", "nom": "F", "titres": ["Facture"], "champs": [numero | {"libelles": ["N°"]}]}
+    )
+    pages = {"a": ["FACTURE", "N° FA-1"], "b": ["FACTURE", "N° FA-1", "sans second"]}
+    a, b = (fabrique.pdf(tmp_path / f"{nom}.pdf", [p]) for nom, p in pages.items())
+    with lancer(tmp_path / "s", Imprime, second=True) as essai:
+        kalan = essai.client()
+        assert kalan.capacites().second_lecteur
+        relu = kalan.lire(a, types, options=RELIRE)
+        assert relu.document.champs[0].modele == "relecture"
+        assert "second_lecteur" in relu.durees_ms
+        assert "second_lecteur" not in kalan.lire(a, [sur], options=RELIRE).durees_ms
+        assert "second_lecteur" not in kalan.lire(a, types).durees_ms
+        # Sans lui, le document est rendu quand même.
+        seul = kalan.lire(b, types, options=RELIRE).document
+        assert seul.champs[0].valeur is None
+        assert seul.avertissements == [ABSENT]
+
+
+def test_controles_laisses_a_l_application(tmp_path: Path) -> None:
+    chemin = fabrique.pdf(tmp_path / "a.pdf", [["FACTURE", "Papier"]])
+    champ = {"cle": "numero", "nom": "Numéro", "libelles": ["N°"], "obligatoire": True}
+    attendu = TypeAttendu.model_validate(
+        {"code": "f", "nom": "F", "titres": ["Facture"], "champs": [champ]}
+    )
+    with lancer(tmp_path / "s", Imprime) as essai:
+        kalan = essai.client()
+        assert kalan.lire(chemin, [attendu]).document.controles
+        assert not kalan.lire(
+            chemin, [attendu], options=Options(controles=False)
+        ).document.controles
 
 
 def test_service_tue_puis_relance(tmp_path: Path) -> None:

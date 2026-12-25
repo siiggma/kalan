@@ -7,6 +7,8 @@ from typing import Any
 
 from kalan.profils import PROFILS
 
+_PRIVE = "sans HTTPS, entre deux conteneurs de cette machine seulement"
+
 
 def ajouter(actions: Any) -> None:
     commun = argparse.ArgumentParser(add_help=False)
@@ -16,6 +18,7 @@ def ajouter(actions: Any) -> None:
     servir.add_argument("--port", type=int, default=8460)
     servir.add_argument("--certificat", type=Path, help="pour une écoute sur le réseau")
     servir.add_argument("--cle-privee", type=Path)
+    servir.add_argument("--reseau-prive", action="store_true", help=_PRIVE)
     servir.add_argument("--profil", default="auto", choices=PROFILS)
     servir.add_argument("--lecteurs", type=int, help="documents lus en même temps")
     servir.add_argument("--coeurs", type=int, help="cœurs que Kalan peut utiliser en tout")
@@ -28,6 +31,13 @@ def ajouter(actions: Any) -> None:
         metavar=("LLAMA_SERVER", "MODELE", "VISION"),
         help="fichiers de GLM-OCR, en option",
     )
+    servir.add_argument(
+        "--nuextract",
+        type=Path,
+        nargs=2,
+        metavar=("LLAMA_SERVER", "MODELE"),
+        help="second lecteur, en option : 6 Go de mémoire en plus",
+    )
     servir.set_defaults(action=_proteger(_servir))
     cle = actions.add_parser("cle", help="clés des applications").add_subparsers(
         required=True, metavar="action"
@@ -36,6 +46,7 @@ def ajouter(actions: Any) -> None:
     creer.add_argument("nom")
     creer.add_argument("--fichier", type=Path, help="fichier de connexion à écrire")
     creer.add_argument("--adresse", default="http://127.0.0.1:8460")
+    creer.add_argument("--reseau-prive", action="store_true", help=_PRIVE)
     creer.set_defaults(action=_proteger(_creer))
     retirer = cle.add_parser("retirer", parents=[commun], help="retire la clé et ses données")
     retirer.add_argument("nom")
@@ -68,7 +79,7 @@ def _proteger(action: Any) -> Any:
 
 def _servir(choix: argparse.Namespace) -> None:
     from kalan.service import demarrage
-    from kalan.service.ouvrier import Manuscrit
+    from kalan.service.ouvrier import Manuscrit, Second
 
     service = demarrage.preparer(
         choix.dossier,
@@ -77,6 +88,7 @@ def _servir(choix: argparse.Namespace) -> None:
         choix.coeurs,
         choix.gliner,
         Manuscrit(*(f.resolve() for f in choix.manuscrit)) if choix.manuscrit else None,
+        Second(*(f.resolve() for f in choix.nuextract)) if choix.nuextract else None,
         duree_max=choix.duree_max,
     )
     m = service.machine
@@ -85,13 +97,22 @@ def _servir(choix: argparse.Namespace) -> None:
         f" {m.moteur}, réglage « {m.choix} »",
         flush=True,
     )
-    demarrage.servir(service, choix.adresse, choix.port, choix.certificat, choix.cle_privee)
+    demarrage.servir(
+        service,
+        choix.adresse,
+        choix.port,
+        choix.certificat,
+        choix.cle_privee,
+        choix.reseau_prive,
+    )
 
 
 def _creer(choix: argparse.Namespace) -> None:
     from kalan.service import demarrage
 
-    cle = demarrage.creer_cle(choix.dossier, choix.nom, choix.fichier, choix.adresse)
+    cle = demarrage.creer_cle(
+        choix.dossier, choix.nom, choix.fichier, choix.adresse, choix.reseau_prive
+    )
     print(f"Clé écrite dans {choix.fichier}" if choix.fichier else cle)
 
 

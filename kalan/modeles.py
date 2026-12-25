@@ -46,6 +46,26 @@ class Page(_Objet):
     mots: list[Mot] = []
 
 
+class Colonne(_Objet):
+    titre: str
+    """Titre imprimé."""
+    role: str | None = None
+    """« designation », « quantite », « prix_unitaire », « montant »… Vide : titre inconnu."""
+
+
+class Cellule(_Objet):
+    texte: str
+    position: Position | None = None
+    score: Fraction | None = None
+
+
+class Tableau(_Objet):
+    page: int
+    colonnes: list[Colonne]
+    lignes: list[list[Cellule]]
+    """Une cellule par colonne, vide quand rien n'est imprimé."""
+
+
 class TypeReconnu(_Objet):
     valeur: str | None
     """Vide quand aucun type ne convient."""
@@ -79,6 +99,7 @@ class Document(_Objet):
     type: TypeReconnu | None = None
     pages: list[Page] = []
     champs: list[Champ] = []
+    tableaux: list[Tableau] = []
     controles: list[Controle] = []
     avertissements: list[str] = []
 

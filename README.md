@@ -72,6 +72,16 @@ Le profil est choisi d'après la machine. On peut l'imposer avec `--profil cpu_8
 
 Si LibreOffice n'est pas trouvé, indiquer son chemin dans la variable `KALAN_SOFFICE`.
 
+## Lire les lignes d'un tableau
+
+`document.tableaux` donne les lignes et les colonnes, avec la place de chaque cellule. Une colonne
+reconnue a un rôle : `designation`, `reference`, `quantite`, `unite`, `prix_unitaire`, `taux_tva`,
+`remise` ou `montant`. Le tableau est trouvé par la position des mots sous son en-tête. Sans titres de
+colonnes, aucun tableau n'est rendu. Ce champ est nouveau ; la version du format reste 1.
+
+Mesuré sur 408 factures fictives, 1 865 lignes : 84 % des lignes ont leur désignation, leur quantité,
+leur prix et leur montant justes. Les autres viennent presque toutes d'un texte mal lu.
+
 ## Kalan Engine, le service
 
 | Installation | Contenu |
@@ -101,6 +111,11 @@ Le client cherche sa connexion dans `KALAN_CONNEXION`, sinon dans `/etc/kalan/co
 - Fichiers, résultats, profils et corrections sont chiffrés avec `donnees/cle.bin`. Sous Windows, ce
   sont les droits du dossier qui protègent cette clé.
 - `effacer` retire tout ce que Kalan garde d'un document. Sinon, il s'efface après 24 heures.
+- `--reseau-prive` accepte une écoute sans HTTPS, seulement entre deux conteneurs d'une même machine.
+- `--nuextract LLAMA_SERVER MODELE` ajoute un second lecteur, NuExtract 3. Une demande le veut avec
+  `second_lecteur` : `si_doute` ou `toujours`. Sa réponse compte seulement si elle est retrouvée dans
+  les mots lus. D'accord avec le premier lecteur, elle lève le doute ; seule, elle est à confirmer.
+  Il prend 6 Go de mémoire et beaucoup de temps : le garder pour les documents douteux.
 - L'API est décrite dans `docs/openapi.json`. Un test refuse tout changement qui n'y est pas.
 
 ## Adapter Kalan à la machine

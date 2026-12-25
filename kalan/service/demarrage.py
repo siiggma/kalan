@@ -16,7 +16,7 @@ from kalan.service.api import Service, creer
 from kalan.service.coffre import Coffre, ecrire_prive
 from kalan.service.equipe import Reglages
 from kalan.service.modeles import dossier as dossier_des_modeles
-from kalan.service.ouvrier import Manuscrit, Outils
+from kalan.service.ouvrier import Manuscrit, Outils, Second
 from kalan.service.suivi import Suivi
 
 ADRESSE, PORT = "127.0.0.1", 8460
@@ -34,6 +34,7 @@ def preparer(
     coeurs: int | None = None,
     gliner: Path | None = None,
     manuscrit: Manuscrit | None = None,
+    second: Second | None = None,
     limites: Limites | None = None,
     duree_max: float = 900,
 ) -> Service:
@@ -45,6 +46,8 @@ def preparer(
         fichiers = (manuscrit.programme, manuscrit.modele, manuscrit.vision)
         if not all(f.is_file() for f in fichiers):
             raise ReglageRefuse("Il manque un fichier pour lire le manuscrit")
+    if second and not (second.programme.is_file() and second.modele.is_file()):
+        raise ReglageRefuse("Il manque un fichier pour le second lecteur")
     try:
         parts = profils.repartir(profil, dossier / CALIBRAGE, lecteurs, coeurs)
     except ValueError as erreur:
@@ -55,6 +58,7 @@ def preparer(
         gliner=gliner.resolve() if gliner else None,
         modeles=dossier_des_modeles(dossier),
         manuscrit=manuscrit,
+        second=second,
     )
     return Service(
         dossier=dossier,
@@ -75,8 +79,10 @@ def servir(
     port: int = PORT,
     certificat: Path | None = None,
     cle_privee: Path | None = None,
+    reseau_prive: bool = False,
 ) -> None:
-    if not _locale(adresse) and not (certificat and cle_privee):
+    """`reseau_prive` : seuls des conteneurs de cette machine atteignent le service."""
+    if not (_locale(adresse) or reseau_prive or (certificat and cle_privee)):
         raise ReglageRefuse("Une écoute sur le réseau demande un certificat et sa clé privée")
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout
@@ -99,7 +105,9 @@ def servir(
         verrou.close()
 
 
-def creer_cle(dossier: Path, nom: str, fichier: Path | None, adresse: str) -> str:
+def creer_cle(
+    dossier: Path, nom: str, fichier: Path | None, adresse: str, reseau_prive: bool = False
+) -> str:
     """`fichier` : fichier de connexion à écrire, pour une application de cette machine."""
     dossier.mkdir(parents=True, exist_ok=True, mode=0o700)
     if fichier and fichier.exists():
@@ -113,7 +121,8 @@ def creer_cle(dossier: Path, nom: str, fichier: Path | None, adresse: str) -> st
         suivi.fermer()
     if fichier:
         fichier.parent.mkdir(parents=True, exist_ok=True)
-        ecrire_prive(fichier, json.dumps({"adresse": adresse, "cle": cle}).encode())
+        connexion = {"adresse": adresse, "cle": cle, "reseau_prive": reseau_prive}
+        ecrire_prive(fichier, json.dumps(connexion).encode())
     return cle
 
 

@@ -19,10 +19,6 @@ class Ecrit:
     """Faux si le modèle a été arrêté avant la fin : son texte ne vaut rien."""
 
 
-class LectureIndisponible(Exception):
-    """Le modèle ne répond pas. Le document n'est pas en cause : on peut réessayer."""
-
-
 class LecteurManuscrit(Protocol):
     nom: str
 

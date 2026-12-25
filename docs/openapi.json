@@ -235,6 +235,68 @@
     "title": "Capacites",
     "type": "object"
    },
+   "Cellule": {
+    "additionalProperties": false,
+    "properties": {
+     "position": {
+      "anyOf": [
+       {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+         {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+         },
+         {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+         },
+         {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+         },
+         {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+         }
+        ],
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     },
+     "score": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score"
+     },
+     "texte": {
+      "title": "Texte",
+      "type": "string"
+     }
+    },
+    "required": [
+     "texte"
+    ],
+    "title": "Cellule",
+    "type": "object"
+   },
    "Champ": {
     "additionalProperties": false,
     "properties": {
@@ -478,6 +540,31 @@
     "title": "CodeErreur",
     "type": "string"
    },
+   "Colonne": {
+    "additionalProperties": false,
+    "properties": {
+     "role": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Role"
+     },
+     "titre": {
+      "title": "Titre",
+      "type": "string"
+     }
+    },
+    "required": [
+     "titre"
+    ],
+    "title": "Colonne",
+    "type": "object"
+   },
    "Comparaison": {
     "additionalProperties": false,
     "properties": {
@@ -691,6 +778,7 @@
      "options": {
       "$ref": "#/components/schemas/Options",
       "default": {
+       "controles": true,
        "identifiants": [],
        "images": true,
        "manuscrit": true,
@@ -783,6 +871,14 @@
        "$ref": "#/components/schemas/Page"
       },
       "title": "Pages",
+      "type": "array"
+     },
+     "tableaux": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Tableau"
+      },
+      "title": "Tableaux",
       "type": "array"
      },
      "type": {
@@ -1215,6 +1311,11 @@
    "Options": {
     "additionalProperties": false,
     "properties": {
+     "controles": {
+      "default": true,
+      "title": "Controles",
+      "type": "boolean"
+     },
      "identifiants": {
       "default": [],
       "items": {
@@ -1619,6 +1720,39 @@
      "code"
     ],
     "title": "Script",
+    "type": "object"
+   },
+   "Tableau": {
+    "additionalProperties": false,
+    "properties": {
+     "colonnes": {
+      "items": {
+       "$ref": "#/components/schemas/Colonne"
+      },
+      "title": "Colonnes",
+      "type": "array"
+     },
+     "lignes": {
+      "items": {
+       "items": {
+        "$ref": "#/components/schemas/Cellule"
+       },
+       "type": "array"
+      },
+      "title": "Lignes",
+      "type": "array"
+     },
+     "page": {
+      "title": "Page",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "page",
+     "colonnes",
+     "lignes"
+    ],
+    "title": "Tableau",
     "type": "object"
    },
    "Traitement": {

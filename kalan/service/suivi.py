@@ -19,7 +19,7 @@ from kalan.contrat import Code, ErreurService, Etat
 
 File = Literal["rapide", "lente"]
 ESSAIS = 3
-CORRECTIONS = 200
+CORRECTIONS = 250
 """Par type : assez pour des dizaines de présentations."""
 _FINIS = "('termine', 'echec', 'annule')"
 _JOUR = 86_400

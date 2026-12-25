@@ -15,7 +15,15 @@ class Reponse(BaseHTTPRequestHandler):
         if self.headers["Authorization"] != f"Bearer {CLE}":
             self.send_error(401)
             return
-        image, consigne = demande["messages"][0]["content"]
+        contenu = demande["messages"][0]["content"]
+        if len(contenu) == 1:
+            # Le second lecteur : la réponse d'avance, et ce qu'il a reçu.
+            recu = {"texte": contenu[0]["text"], **demande["chat_template_kwargs"]}
+            Path(f"{choix.modele}.recu").write_text(json.dumps(recu), encoding="utf-8")
+            texte = Path(choix.modele).read_text(encoding="utf-8")
+            self._rendre({"choices": [{"message": {"content": texte}}]})
+            return
+        image, consigne = contenu
         assert image["image_url"]["url"].startswith("data:image/png;base64,")
         assert consigne["text"] == "Text Recognition:"
         texte = Path(choix.modele).read_text(encoding="utf-8")

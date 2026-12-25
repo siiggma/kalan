@@ -93,6 +93,8 @@ class Options(_Demande):
     modele: Empreinte | None = None
     """Modèle appris à utiliser. Vide : les règles seules."""
     images: bool = True
+    controles: bool = True
+    """Faux : l'application les fait plus tard, avec les valeurs des autres documents."""
 
 
 class Demande(_Demande):

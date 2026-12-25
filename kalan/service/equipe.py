@@ -15,9 +15,9 @@ import psutil
 from kalan.contrat import Code, Demande, Resultat
 from kalan.service.coffre import Coffre, Illisible
 from kalan.service.ouvrier import (
-    ALaMain,
     Fabrique,
     Imprime,
+    Lent,
     Outils,
     Travail,
     Tuyau,
@@ -40,7 +40,7 @@ class Reglages:
     duree_max: float = 900
     """Secondes pour un document. Au-delà, le lecteur est arrêté."""
     imprime: Fabrique = Imprime
-    a_la_main: Fabrique = ALaMain
+    lent: Fabrique = Lent
 
 
 class Equipe:
@@ -53,8 +53,8 @@ class Equipe:
         self._lecteurs = [
             _Lecteur(self, "rapide", rang, reglages.imprime) for rang in range(reglages.lecteurs)
         ]
-        if reglages.outils.manuscrit:
-            self._lecteurs.append(_Lecteur(self, "lente", 0, reglages.a_la_main))
+        if reglages.outils.manuscrit or reglages.outils.second:
+            self._lecteurs.append(_Lecteur(self, "lente", 0, reglages.lent))
 
     def demarrer(self) -> None:
         # Un arrêt brutal a pu laisser un fichier en clair.

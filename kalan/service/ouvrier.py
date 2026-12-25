@@ -36,11 +36,13 @@ else:
 if TYPE_CHECKING:
     from kalan.appris import ModeleAppris
     from kalan.extraction.libre import LecteurLibre
-    from kalan.manuscrit.glm import GlmOcr
+    from kalan.extraction.second import SecondLecteur
+    from kalan.llama import Llama
+    from kalan.manuscrit import LecteurManuscrit
 
 _TYPES = TypeAdapter(list[TypeAttendu])
 _REPOS = 300.0
-"""Secondes sans travail avant de libérer la mémoire du modèle du manuscrit."""
+"""Secondes sans travail avant de libérer la mémoire des modèles lents."""
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,15 @@ class Manuscrit:
 
 
 @dataclass(frozen=True)
+class Second:
+    """Fichiers de NuExtract et de llama.cpp."""
+
+    programme: Path
+    modele: Path
+    gpu: bool = False
+
+
+@dataclass(frozen=True)
 class Outils:
     """Ce qu'un lecteur charge à son démarrage."""
 
@@ -62,6 +73,7 @@ class Outils:
     gliner: Path | None = None
     modeles: Path | None = None
     manuscrit: Manuscrit | None = None
+    second: Second | None = None
 
 
 @dataclass(frozen=True)
@@ -73,7 +85,7 @@ class Travail:
     options: bytes
     corrections: Sequence[bytes] = ()
     precedent: bytes | None = None
-    """Résultat de l'imprimé, pour la lecture du manuscrit."""
+    """Résultat de l'imprimé, pour la suite plus lente."""
 
 
 class Annule(Exception):
@@ -86,7 +98,7 @@ Dire = Callable[..., None]
 
 class Traiteur(Protocol):
     def traiter(self, travail: Travail, dire: Dire) -> tuple[Resultat, bool]:
-        """Le résultat, et vrai s'il reste du manuscrit à lire."""
+        """Le résultat, et vrai s'il reste une lecture lente à faire."""
         ...
 
     def au_repos(self) -> None: ...
@@ -126,7 +138,7 @@ class Imprime:
                 lambda pages: dire("lecture", pages=pages),
             )
         if not types:
-            return _resultat(document, None, durees), False
+            return _resultat(chaine.avec_tableaux(document), None, durees), False
         aides = chaine.Aides(
             modele=self._appris(options.modele),
             exemples=lambda code: _exemples(travail.corrections, code) if options.memoire else (),
@@ -137,9 +149,11 @@ class Imprime:
             coupures = decoupage.chercher(document.pages, types, options.identifiants)
             lu = chaine.extraire(document, types, options.type_impose, aides)
             attendu = analyse.trouver(types, lu.type.valeur if lu.type else None)
-            suite = attendu is not None and self._a_la_main([attendu], options)
-            if attendu and not suite:
-                # Avec du manuscrit, les contrôles attendent que tous les champs soient lus.
+            suite = attendu is not None and (
+                self._a_la_main([attendu], options) or _a_relire(self._outils, lu, attendu, options)
+            )
+            if attendu and not suite and options.controles:
+                # Avec une suite, les contrôles attendent que tous les champs soient lus.
                 lu = analyse.appliquer_controles(lu, attendu)
         resultat = _resultat(lu, attendu, durees)
         if options.identifiants:
@@ -167,58 +181,111 @@ class Imprime:
         return self._modele[1]
 
 
-class ALaMain:
-    """Lit l'écriture à la main, après l'imprimé."""
+class Lent:
+    """Ce qui prend des secondes par document : l'écriture à la main, puis le second lecteur.
+
+    Un seul des deux modèles est en mémoire à la fois.
+    """
 
     def __init__(self, outils: Outils) -> None:
         self._outils = outils
-        self._glm: GlmOcr | None = None
+        self._ouvert: Llama | None = None
         self._dernier = 0.0
 
     def au_repos(self) -> None:
-        if self._glm and time.monotonic() - self._dernier > _REPOS:
-            self._glm.fermer()
-            self._glm = None
+        if time.monotonic() - self._dernier > _REPOS:
+            self._fermer()
 
     def traiter(self, travail: Travail, dire: Dire) -> tuple[Resultat, bool]:
         from kalan import analyse
-        from kalan.manuscrit import LectureIndisponible, lecture
 
         avant = Resultat.model_validate_json(travail.precedent or b"")
         code = avant.document.type.valeur if avant.document.type else None
         attendu = next(t for t in _TYPES.validate_json(travail.types) if t.code == code)
-        durees = _Durees(avant.durees_ms)
-
-        def image(numero: int) -> bytes:
+        options = Options.model_validate_json(travail.options)
+        durees, lu = _Durees(avant.durees_ms), avant.document
+        if attendu.avec_manuscrit and options.manuscrit and self._outils.manuscrit:
             dire("manuscrit")
-            return (travail.dossier / f"page-{numero}.jpg").read_bytes()
-
-        dire("manuscrit")
-        with durees.mesurer("manuscrit"):
-            try:
-                lu = lecture.lire(avant.document, attendu, image, self._ouvrir())
-            except LectureIndisponible:
-                if self._glm:
-                    self._glm.fermer()
-                self._glm = None
-                raise ErreurKalan(
-                    CodeErreur.MODELE_INDISPONIBLE, "Le modèle du manuscrit ne répond pas"
-                ) from None
+            with durees.mesurer("manuscrit"):
+                lu = self._a_la_main(lu, attendu, travail.dossier, dire)
+        if _a_relire(self._outils, lu, attendu, options):
+            dire("second_lecteur")
+            with durees.mesurer("second_lecteur"):
+                lu = self._relire(lu, attendu)
+        if options.controles:
             lu = analyse.appliquer_controles(lu, attendu)
         resultat = _resultat(lu, attendu, durees)
         resultat.coupures = avant.coupures
         return resultat, False
 
-    def _ouvrir(self) -> "GlmOcr":
+    def _a_la_main(self, lu: Document, attendu: TypeAttendu, dossier: Path, dire: Dire) -> Document:
+        from kalan.llama import LectureIndisponible
+        from kalan.manuscrit import lecture
+
+        def image(numero: int) -> bytes:
+            dire("manuscrit")
+            return (dossier / f"page-{numero}.jpg").read_bytes()
+
+        try:
+            return lecture.lire(lu, attendu, image, self._glm())
+        except LectureIndisponible:
+            self._fermer()
+            raise ErreurKalan(
+                CodeErreur.MODELE_INDISPONIBLE, "Le modèle du manuscrit ne répond pas"
+            ) from None
+
+    def _relire(self, lu: Document, attendu: TypeAttendu) -> Document:
+        """Cette aide est facultative : son échec laisse les champs à une personne."""
+        from kalan.extraction import second
+        from kalan.llama import LectureIndisponible
+
+        try:
+            return second.completer(lu, attendu, self._nuextract())
+        except LectureIndisponible:
+            self._fermer()
+            return lu.model_copy(update={"avertissements": [*lu.avertissements, second.ABSENT]})
+
+    def _glm(self) -> "LecteurManuscrit":
         from kalan.manuscrit.glm import GlmOcr
 
+        m = self._outils.manuscrit
+        assert m is not None
+        fils = self._outils.profil.budget
+        return self._garder(GlmOcr, lambda: GlmOcr(m.programme, m.modele, m.vision, fils, m.gpu))
+
+    def _nuextract(self) -> "SecondLecteur":
+        from kalan.extraction.nuextract import NuExtract
+
+        s = self._outils.second
+        assert s is not None
+        fils = self._outils.profil.budget
+        return self._garder(NuExtract, lambda: NuExtract(s.programme, s.modele, fils, s.gpu))
+
+    def _garder[L: Llama](self, genre: type[L], creer: Callable[[], L]) -> L:
         self._dernier = time.monotonic()
-        if self._glm is None:
-            m = self._outils.manuscrit
-            assert m is not None
-            fils = self._outils.profil.budget
-            self._glm = GlmOcr(m.programme, m.modele, m.vision, fils, m.gpu).__enter__()
-        return self._glm
+        if not isinstance(self._ouvert, genre):
+            self._fermer()
+            self._ouvert = creer().__enter__()
+        return self._ouvert
+
+    def _fermer(self) -> None:
+        if self._ouvert:
+            self._ouvert.fermer()
+        self._ouvert = None
+
+
+def _a_relire(outils: Outils, lu: Document, attendu: TypeAttendu, options: Options) -> bool:
+    from kalan.extraction import second
+
+    if outils.second is None:
+        return False
+    match options.second_lecteur:
+        case "jamais":
+            return False
+        case "toujours":
+            return second.peut_aider(lu, attendu)
+        case _:
+            return second.a_relire(lu, attendu)
 
 
 def travailler(tuyau: Tuyau, arreter: Event, fabrique: Fabrique, outils: Outils) -> None:

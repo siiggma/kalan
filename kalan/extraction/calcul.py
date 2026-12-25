@@ -6,7 +6,7 @@ Sur une facture, HT + TVA = TTC et TVA = HT x taux. Trois montants imprimés qui
 
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from kalan.extraction.regles import MOTIFS, isoler
 from kalan.modeles import Champ, Document, Mot, Page
@@ -123,18 +123,26 @@ def _montants(pages: Sequence[Page]) -> dict[Decimal, list[Mot]]:
 
 def _montants_de(ligne: Ligne, debut: int = 0) -> list[tuple[Decimal, list[Mot]]]:
     trouves = []
-    for lu in re.compile(MOTIFS[GenreChamp.MONTANT]).finditer(ligne.texte, debut):
-        mots = ligne.mots(*lu.span())
-        if not _ECRITURE.search(lu[0]) or any(m.manuscrit for m in mots):
-            continue
-        try:
-            texte = isoler(GenreChamp.MONTANT, lu[0])
-            montant = Decimal(normaliser(GenreChamp.MONTANT, texte))
-        except ValeurRefusee:
-            continue
-        if montant > 0:
+    for place in places(ligne, debut):
+        mots = ligne.mots(*place)
+        montant = nombre(isoler(GenreChamp.MONTANT, ligne.texte[slice(*place)]))
+        if montant and montant > 0 and not any(m.manuscrit for m in mots):
             trouves.append((montant, mots))
     return trouves
+
+
+def places(ligne: Ligne, debut: int = 0) -> Iterator[tuple[int, int]]:
+    """Où des montants sont écrits dans la ligne."""
+    for lu in re.compile(MOTIFS[GenreChamp.MONTANT]).finditer(ligne.texte, debut):
+        if _ECRITURE.search(lu[0]):
+            yield lu.span()
+
+
+def nombre(texte: str) -> Decimal | None:
+    try:
+        return Decimal(normaliser(GenreChamp.MONTANT, texte))
+    except (ValeurRefusee, InvalidOperation):
+        return None
 
 
 def _trios(places: dict[Decimal, list[Mot]], taux: Sequence[Decimal]) -> Iterator[_Trio]:

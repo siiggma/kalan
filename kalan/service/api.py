@@ -252,6 +252,7 @@ def capacites(ici: _Ici, application: _App) -> Capacites:
         langues=list(LANGUES),
         moteurs=list(detection.moteurs()),
         manuscrit=outils.manuscrit is not None,
+        second_lecteur=outils.second is not None,
         sans_libelle=outils.gliner is not None,
         limites={
             "taille": outils.limites.taille,
@@ -273,7 +274,7 @@ def declarer(
     if demande.taille and demande.taille > limites.taille:
         raise ErreurService(Code.FICHIER_TROP_GRAND, "Fichier trop grand")
     options = demande.options
-    if options.second_lecteur != "jamais":
+    if options.second_lecteur != "jamais" and not ici.service.reglages.outils.second:
         raise ErreurService(Code.DEMANDE_INVALIDE, "Ce serveur n'a pas de second lecteur")
     if options.modele and not modeles.existe(ici.service.dossier, options.modele):
         raise ErreurService(Code.MODELE_INCONNU, "Ce modèle n'est pas sur le serveur")

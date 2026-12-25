@@ -88,6 +88,10 @@ def prouves(attendu: TypeAttendu, valeurs: Mapping[str, str]) -> set[str]:
     }
 
 
+def a_une_cle(champ: ChampAttendu) -> bool:
+    return _genre(champ) is not None
+
+
 def _genre(champ: ChampAttendu) -> "_Genre | None":
     """D'après le nom ou les libellés du champ : la personne n'a rien à régler."""
     if champ.manuscrit or champ.genre is not GenreChamp.NUMERO:
