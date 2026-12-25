@@ -5,6 +5,7 @@ Rien n'est deviné : un libellé n'est proposé que si les règles retrouvent la
 
 import re
 from collections.abc import Collection, Iterator, Sequence
+from itertools import islice
 
 from pydantic import BaseModel
 
@@ -13,10 +14,12 @@ from kalan.extraction.conversion import convertir
 from kalan.extraction.regles import MOTIFS, ExtracteurRegles, est_monnaie, isoler
 from kalan.modeles import Mot, Page
 from kalan.texte import Ligne, assembler, lignes
-from kalan.types import ChampAttendu, TypeAttendu
+from kalan.types import ChampAttendu, Cote, TypeAttendu
 from kalan.valeurs import GenreChamp
 
 _MOTS_MAX = 6
+_COTE: Cote = "auto"
+_GAUCHE: Cote = "gauche"
 _LIGNES_DESSUS = 3
 _GROUPES = re.compile(r"\d{1,3}(?:[ .\u202f\u00a0']\d{3})+")
 _DECIMALES = re.compile(r"\d[.,]\d{2}(?!\d)")
@@ -32,6 +35,8 @@ class Proposition(BaseModel):
     raison: str | None = None
     libelle: str | None = None
     """Vide : aucun texte voisin ne suffit. Seule la place sert alors."""
+    cote: Cote = "auto"
+    """« gauche » : la valeur est à gauche de son libellé."""
     voisin: str | None = None
     """Texte le plus proche, pour nommer le champ. Il ne sert pas à chercher la valeur."""
     mots: list[str] = []
@@ -60,16 +65,24 @@ def proposer(
     texte = isoler(genre, brut)
     valeur, raison = convertir(_champ(genre, []), texte, page.langue)
     essais = list(_libelles(page, choisis))
-    libelle = None
+    a_droite = list(_a_droite(page, choisis))
+    libelle, cote = None, _COTE
     if valeur is not None:
-        libelle = next((x for x in essais if _retrouve(pages, genre, x, valeur, mots)), None)
+        possibles = [
+            *((x, _COTE) for x in essais),
+            *((x, _GAUCHE) for x in a_droite if genre is not GenreChamp.TEXTE),
+        ]
+        libelle, cote = next(
+            (x for x in possibles if _retrouve(pages, genre, *x, valeur, mots)), (None, _COTE)
+        )
     return Proposition(
         texte=texte,
         genre=genre,
         valeur=valeur,
         raison=raison,
         libelle=libelle,
-        voisin=essais[0] if essais else _a_droite(page, choisis),
+        cote=cote,
+        voisin=next(iter([*essais, *a_droite]), None),
         mots=mots,
     )
 
@@ -103,11 +116,11 @@ def _completer(page: Page, mot: Mot, genre: GenreChamp | None) -> list[Mot]:
     return next(entiers, [mot])
 
 
-def _a_droite(page: Page, choisis: Sequence[Mot]) -> str | None:
+def _a_droite(page: Page, choisis: Sequence[Mot]) -> Iterator[str]:
     ligne = next(x for x in lignes(page) if choisis[-1] in x.porteurs)
     fin = max(i for i, m in enumerate(ligne.porteurs) if m is choisis[-1]) + 1
     suite = next((c for c in ligne.texte[fin:].split("\t") if c.strip()), "")
-    return next(_fins(suite), None)
+    yield from (x for x in islice(_fins(suite), 1) if not est_monnaie(x))
 
 
 def deviner(texte: str, langue: str | None) -> GenreChamp:
@@ -122,15 +135,20 @@ def deviner(texte: str, langue: str | None) -> GenreChamp:
     return GenreChamp.TEXTE
 
 
-def _champ(genre: GenreChamp, libelles: list[str]) -> ChampAttendu:
-    return ChampAttendu(cle="essai", nom="Essai", genre=genre, libelles=libelles)
+def _champ(genre: GenreChamp, libelles: list[str], cote: Cote = _COTE) -> ChampAttendu:
+    return ChampAttendu(cle="essai", nom="Essai", genre=genre, libelles=libelles, cote=cote)
 
 
 def _retrouve(
-    pages: Sequence[Page], genre: GenreChamp, libelle: str, valeur: str, mots: Collection[str]
+    pages: Sequence[Page],
+    genre: GenreChamp,
+    libelle: str,
+    cote: Cote,
+    valeur: str,
+    mots: Collection[str],
 ) -> bool:
     """Le même montant peut être écrit ailleurs : les mots trouvés doivent être ceux choisis."""
-    attendu = TypeAttendu(code="essai", nom="Essai", champs=[_champ(genre, [libelle])])
+    attendu = TypeAttendu(code="essai", nom="Essai", champs=[_champ(genre, [libelle], cote)])
     lu = ExtracteurRegles().extraire(pages, attendu)[0]
     return lu.valeur == valeur and lu.raison is None and bool(set(lu.mots) & set(mots))
 

@@ -88,11 +88,11 @@ def test_un_clic_prend_toute_la_valeur(ligne: str, clic: str, entier: bool, vale
     assert lu.valeur == valeur
 
 
-def test_le_texte_voisin_donne_seulement_un_nom() -> None:
+def test_un_texte_a_droite_sert_de_libelle() -> None:
     lue = page("300,00     Remise")
     lu = proposer([lue], [lue.mots[0].id])
     assert lu is not None
-    assert (lu.libelle, lu.voisin) == (None, "Remise")
+    assert (lu.libelle, lu.cote, lu.voisin) == ("Remise", "gauche", "Remise")
 
 
 def test_mot_inconnu() -> None:

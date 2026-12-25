@@ -10,6 +10,7 @@ from typing import Protocol
 
 from kalan.extraction.conversion import convertir
 from kalan.extraction.regles import PLUSIEURS, isoler
+from kalan.extraction.zone import permise
 from kalan.modeles import Champ, Document, Mot
 from kalan.texte import Ligne, lignes
 from kalan.types import ChampAttendu, TypeAttendu
@@ -72,7 +73,9 @@ def completer(
     for champ in utiles:
         for reponse in reponses[questions[champ.cle]]:
             page, ligne = contenu[reponse.ligne]
-            if lu := _lire(demandes[champ.cle], ligne, reponse, page.langue):
+            demande = demandes[champ.cle]
+            lu = _lire(demande, ligne, reponse, page.langue)
+            if lu and permise(document.pages, page, lu.mots, demande):
                 lus[champ.cle] = lu
                 break
     champs = [

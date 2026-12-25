@@ -6,11 +6,23 @@ from typing import Annotated, Literal
 import regex
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
+from kalan.modeles import Position
 from kalan.valeurs import GenreChamp
 
 Cle = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,49}$")]
 Court = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Gravite = Literal["bloquant", "avertissement"]
+Cote = Literal["auto", "droite", "dessous", "gauche", "dessus"]
+"""Place de la valeur par rapport à son libellé. « auto » : à droite, sinon en dessous."""
+
+
+def _zone_valable(zone: Position) -> Position:
+    if zone[0] >= zone[2] or zone[1] >= zone[3]:
+        raise ValueError("La zone de recherche est vide")
+    return zone
+
+
+ZoneRecherche = Annotated[Position, AfterValidator(_zone_valable)]
 
 
 def _motif_valable(motif: str) -> str:
@@ -34,6 +46,10 @@ class ChampAttendu(_Partie):
     genre: GenreChamp = GenreChamp.TEXTE
     libelles: list[Court] = Field(default=[], max_length=30)
     """Textes imprimés près de la valeur, en français et en anglais, du plus sûr au moins sûr."""
+    cote: Cote = "auto"
+    page: Literal["toutes", "premiere", "derniere"] = "toutes"
+    zone: ZoneRecherche | None = None
+    """Partie de la page où la valeur se trouve. Vide : toute la page."""
     forme: Motif = ""
     """Expression régulière que la valeur entière doit respecter."""
     options: list[Court] = Field(default=[], max_length=500)
@@ -95,6 +111,8 @@ class Doublon(_Regle):
 
 class Script(_Regle):
     regle: Literal["script"] = "script"
+    champ: Cle | None = None
+    """Champ signalé quand le script refuse. Vide : le document entier."""
     nom: Court
     code: Annotated[str, Field(max_length=20_000)]
     modifiables: list[Cle] = Field(default=[], max_length=50)

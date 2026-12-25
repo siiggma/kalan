@@ -96,7 +96,10 @@ def _indices(page: Page, types: Sequence[TypeAttendu], identifiants: Sequence[st
     contenu = lignes(page)
     numeros = set()
     for attendu in types:
-        champs = [c for c in attendu.champs if c.cle in identifiants]
+        # Le début de chaque document n'est pas encore connu : « première page » ne veut rien dire.
+        champs = [
+            c.model_copy(update={"page": "toutes"}) for c in attendu.champs if c.cle in identifiants
+        ]
         reduit = attendu.model_copy(update={"champs": champs})
         for lu in ExtracteurRegles().extraire([page], reduit) if champs else []:
             if lu.valeur and lu.raison is None:

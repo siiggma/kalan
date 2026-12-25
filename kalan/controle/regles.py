@@ -193,10 +193,11 @@ def _du_script(
     attendu: TypeAttendu, regle: Script, reponse: script.Reponse, modifies: dict[str, str]
 ) -> list[Controle]:
     refus = []
+    champs = [regle.champ] if regle.champ else []
     if not reponse.ok:
         message = regle.message or reponse.message or f"Le contrôle « {regle.nom} » a échoué"
         gravite = reponse.gravite or regle.gravite
-        refus.append(Controle(champs=[], gravite=gravite, message=message))
+        refus.append(Controle(champs=champs, gravite=gravite, message=message))
     for cle, valeur in reponse.valeurs.items():
         champ = attendu.champ(cle)
         probleme = None
@@ -209,5 +210,5 @@ def _du_script(
                 probleme = f"donne une mauvaise valeur à « {champ.nom} » ({erreur})"
         if probleme:
             message = f"Le contrôle « {regle.nom} » {probleme}"
-            refus.append(Controle(champs=[], gravite="bloquant", message=message))
+            refus.append(Controle(champs=champs, gravite="bloquant", message=message))
     return refus
