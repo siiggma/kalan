@@ -53,6 +53,48 @@ def test_le_genre_choisi_par_la_personne_est_garde() -> None:
     assert (lu.genre, lu.valeur) == ("texte", "12,00")
 
 
+@pytest.mark.parametrize(
+    ("ligne", "genre", "valeur", "libelle", "gardes"),
+    [
+        ("Total HT : 200,17 €", "montant", "200.17", "Total HT", "200,17 €"),
+        ("Net a payer 1 250,00", "montant", "1250.00", "Net a payer", "1 250,00"),
+        ("Nom : Awa Essai", "texte", "Awa Essai", "Nom", "Awa Essai"),
+        ("Lot 12 rue", "texte", "Lot 12 rue", None, "Lot 12 rue"),
+    ],
+)
+def test_un_cadre_qui_contient_le_libelle(
+    ligne: str, genre: str, valeur: str, libelle: str | None, gardes: str
+) -> None:
+    lue = page(ligne)
+    lu = proposer([lue], [m.id for m in lue.mots])
+    assert lu is not None
+    assert (lu.genre, lu.valeur, lu.libelle) == (genre, valeur, libelle)
+    assert " ".join(m.texte for m in lue.mots if m.id in lu.mots) == gardes
+
+
+@pytest.mark.parametrize(
+    ("ligne", "clic", "entier", "valeur"),
+    [
+        ("Solde final : 1 250,00", "250,00", True, "1250.00"),
+        ("Solde final : 1 250,00", "1", True, "1250.00"),
+        ("Solde final : 1 250,00", "250,00", False, "250.00"),
+        ("Reçu le 24 décembre 2026", "décembre", True, "2026-12-24"),
+    ],
+)
+def test_un_clic_prend_toute_la_valeur(ligne: str, clic: str, entier: bool, valeur: str) -> None:
+    lue = page(ligne)
+    lu = proposer([lue], [m.id for m in lue.mots if m.texte == clic], entier=entier)
+    assert lu is not None
+    assert lu.valeur == valeur
+
+
+def test_le_texte_voisin_donne_seulement_un_nom() -> None:
+    lue = page("300,00     Remise")
+    lu = proposer([lue], [lue.mots[0].id])
+    assert lu is not None
+    assert (lu.libelle, lu.voisin) == (None, "Remise")
+
+
 def test_mot_inconnu() -> None:
     assert proposer([FACTURE], ["absent"]) is None
 

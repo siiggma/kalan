@@ -150,6 +150,14 @@ def test_pdf_avec_texte_sans_ocr(tmp_path: Path) -> None:
     assert haut < 72 / 841.9 < bas + 0.005
 
 
+def test_un_montant_n_est_pas_coupe_a_la_virgule(tmp_path: Path) -> None:
+    lignes = ["Total HT : 200,17 EUR", "Date : 11.11.2026"]
+    chemin = fabrique.pdf(tmp_path / "a.pdf", [lignes])
+    page = Kalan(profil="cpu_8go", ocr=_ocr_interdit).lire(chemin).pages[0]
+    textes = [m.texte for m in page.mots]
+    assert textes == ["Total", "HT", ":", "200,17", "EUR", "Date", ":", "11.11.2026"]
+
+
 def test_pdf_tourne_garde_des_positions_justes(tmp_path: Path) -> None:
     source = fabrique.pdf(tmp_path / "a.pdf", [fabrique.LIGNES])
     document = pdf.pdfium.PdfDocument(source)

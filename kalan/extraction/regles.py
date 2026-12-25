@@ -236,6 +236,10 @@ def _valeur(
     return _Candidat(texte, valeur, mots, min(score, _DOUTE) if raison else score, rang, raison)
 
 
+def est_monnaie(texte: str) -> bool:
+    return _MONNAIE.fullmatch(texte) is not None
+
+
 def isoler(genre: GenreChamp, texte: str) -> str:
     """Retire la monnaie d'un montant, et le « n° » collé à un numéro."""
     if genre is GenreChamp.NUMERO:

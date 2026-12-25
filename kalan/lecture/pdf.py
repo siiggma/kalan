@@ -161,7 +161,8 @@ def _separes(
     """Deux lettres éloignées sont dans deux mots, même sans espace dans le fichier."""
     ecart_x = max(apres[0] - avant[2], avant[0] - apres[2]) * taille[0]
     ecart_y = max(apres[1] - avant[3], avant[1] - apres[3]) * taille[1]
-    cote = max((avant[2] - avant[0]) * taille[0], (avant[3] - avant[1]) * taille[1])
+    # La plus grande des deux : une virgule est trop petite pour servir de mesure.
+    cote = max(max((b[2] - b[0]) * taille[0], (b[3] - b[1]) * taille[1]) for b in (avant, apres))
     return max(ecart_x, ecart_y) > 0.6 * cote
 
 
