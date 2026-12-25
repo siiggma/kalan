@@ -76,20 +76,18 @@ def test_dossier_illisible(tmp_path: Path) -> None:
 
 
 @pytest.fixture(scope="module")
-def petit(tmp_path_factory: pytest.TempPathFactory) -> appris.ModeleAppris:
-    """Un vrai LiLT minuscule, tiré au hasard puis entraîné ici. Il ne mesure aucune qualité."""
+def depart(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, list[Exemple]]:
+    """Un vrai LiLT minuscule, tiré au hasard, et ses exemples."""
     pytest.importorskip("torch")
     from tokenizers import Tokenizer, models, normalizers, pre_tokenizers, trainers
     from transformers import LiltConfig, LiltModel
-
-    from kalan.appris.entrainement import Reglages, entrainer
 
     hasard = random.Random(1)
     exemples = [
         exemple(str(hasard.randint(100000, 999999)), f"{hasard.randint(10, 99)},00")
         for _ in range(24)
     ]
-    dossier = tmp_path_factory.mktemp("modele")
+    dossier = tmp_path_factory.mktemp("depart")
     decoupeur = Tokenizer(models.BPE(unk_token="<unk>"))
     decoupeur.normalizer = normalizers.Lowercase()
     decoupeur.pre_tokenizer = pre_tokenizers.Digits(individual_digits=True)
@@ -98,7 +96,6 @@ def petit(tmp_path_factory: pytest.TempPathFactory) -> appris.ModeleAppris:
     decoupeur.train_from_iterator(
         textes, trainers.BpeTrainer(vocab_size=200, special_tokens=speciaux)
     )
-    depart = dossier / "depart"
     config = LiltConfig(
         vocab_size=decoupeur.get_vocab_size(),
         hidden_size=48,
@@ -112,14 +109,34 @@ def petit(tmp_path_factory: pytest.TempPathFactory) -> appris.ModeleAppris:
         hidden_dropout_prob=0.0,
         attention_probs_dropout_prob=0.0,
     )
-    LiltModel(config).save_pretrained(depart)
-    decoupeur.save(str(depart / "tokenizer.json"))
+    LiltModel(config).save_pretrained(dossier)
+    decoupeur.save(str(dossier / "tokenizer.json"))
+    return dossier, exemples
+
+
+@pytest.fixture(scope="module")
+def petit(
+    tmp_path_factory: pytest.TempPathFactory, depart: tuple[Path, list[Exemple]]
+) -> appris.ModeleAppris:
+    """Entraîné ici. Il ne mesure aucune qualité."""
+    from kalan.appris.entrainement import Reglages, entrainer
+
+    dossier, (base, exemples) = tmp_path_factory.mktemp("modele"), depart
     reglages = Reglages(epoques=25, lot=8, pas=3e-3)
     erreurs: list[float] = []
-    entrainer(
-        exemples, depart, dossier / "sortie", "essai-1", 1, reglages, lambda _, e: erreurs.append(e)
-    )
+    temoins: list[float] = []
+
+    def suivre(_: int, erreur: float, validation: float | None) -> None:
+        erreurs.append(erreur)
+        assert validation is not None
+        temoins.append(validation)
+
+    # Un type jamais appris est écarté de la validation, au lieu de tout arrêter.
+    autre = exemple("123456", "10,00").model_copy(update={"type": "jamais_vu"})
+    validation = [exemple("654321", "20,00"), autre]
+    entrainer(exemples, base, dossier / "sortie", "essai-1", 1, reglages, suivre, validation)
     assert erreurs[-1] < erreurs[0] / 5
+    assert len(temoins) == reglages.epoques
     return appris.charger(dossier / "sortie")
 
 
@@ -171,6 +188,30 @@ def test_plusieurs_pages_et_page_vide(petit: appris.ModeleAppris) -> None:
     assert lu.champs[0].valeur == "123456"
     seule = analyse.analyser(Document(document="x", pages=[vide]), TYPES, classeur=petit.classeur())
     assert seule.type and seule.type.valeur is None
+
+
+def test_le_meilleur_passage_est_garde(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, depart: tuple[Path, list[Exemple]]
+) -> None:
+    """Le deuxième passage est jugé le meilleur : le modèle est le même qu'arrêté là."""
+    from kalan.appris import entrainement
+    from kalan.appris.entrainement import Reglages, entrainer
+    from kalan.appris.modele import ModeleOnnx
+
+    base, exemples = depart[0], depart[1][:8]
+    entrainer(exemples, base, tmp_path / "deux", "x", 1, Reglages(epoques=2, lot=4))
+    notes = iter([3.0, 1.0, 2.0, 4.0])
+    monkeypatch.setattr(entrainement, "_juger", lambda *_: next(notes))
+    reglages = Reglages(epoques=4, lot=4)
+    entrainer(exemples, base, tmp_path / "quatre", "x", 1, reglages, validation=exemples[:1])
+    entrainer(exemples, base, tmp_path / "dernier", "x", 1, reglages)
+    page = exemples[0].pages[0]
+    deux, quatre, dernier = (
+        ModeleOnnx(tmp_path / nom).lire([page]).mots[page.numero]
+        for nom in ("deux", "quatre", "dernier")
+    )
+    assert np.allclose(deux, quatre, atol=1e-5)
+    assert not np.allclose(deux, dernier, atol=1e-5)
 
 
 def test_sans_exemple(tmp_path: Path) -> None:

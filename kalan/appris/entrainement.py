@@ -4,6 +4,7 @@ Demande `kalan[entrainement]` et une machine adaptée. Le serveur du client n'en
 Rien n'est téléchargé : le modèle de départ est un dossier déjà présent sur cette machine.
 """
 
+import copy
 import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -54,9 +55,14 @@ def entrainer(
     nom: str,
     jeu: int,
     reglages: Reglages | None = None,
-    suivre: Callable[[int, float], None] = lambda *_: None,
+    suivre: Callable[[int, float, float | None], None] = lambda *_: None,
+    validation: Sequence[Exemple] = (),
 ) -> Carte:
-    """`sortie` ne doit pas exister : un modèle n'est jamais remplacé. `suivre` reçoit l'erreur."""
+    """`sortie` ne doit pas exister : un modèle n'est jamais remplacé.
+
+    Avec des exemples de `validation`, le meilleur passage sur eux est gardé : les suivants
+    apprennent les exemples par cœur. `suivre` reçoit les deux erreurs de chaque passage.
+    """
     reglages = reglages or Reglages()
     if not exemples:
         raise ValueError("Aucun exemple d'entraînement")
@@ -82,6 +88,11 @@ def entrainer(
         vide=config.pad_token_id,
     )
     morceaux = [m for e in exemples for m in _preparer(e, decoupeur, carte)]
+    # Un type ou un champ jamais appris ne dit rien sur le bon moment pour s'arrêter.
+    connus = [e for e in validation if all(carte.connait(e.type, c) for c in e.places)]
+    connus = [e for e in connus if e.type in carte.types]
+    temoins = [m for e in connus for m in _preparer(e, decoupeur, carte)]
+    meilleur: tuple[float, dict[str, Any]] | None = None
     reseau = Reseau(base, len(carte.types), len(carte.etiquettes))
     machine = "cuda" if torch.cuda.is_available() else "cpu"
     reseau.to(machine).train()
@@ -96,7 +107,12 @@ def entrainer(
             nn.utils.clip_grad_norm_(reseau.parameters(), 1.0)
             moteur.step()
             total += perte.item()
-        suivre(epoque, total * reglages.lot / len(morceaux))
+        ecart = _juger(reseau, temoins, carte, machine, reglages.lot) if temoins else None
+        if ecart is not None and (meilleur is None or ecart < meilleur[0]):
+            meilleur = (ecart, copy.deepcopy(reseau.state_dict()))
+        suivre(epoque, total * reglages.lot / len(morceaux), ecart)
+    if meilleur:
+        reseau.load_state_dict(meilleur[1])
     (sortie / MOTS).write_text(decoupeur.to_str(), encoding="utf-8")
     _ecrire(reseau.to("cpu").eval(), entrees([m for m, *_ in morceaux[:2]], carte), sortie)
     # Écrite en dernier : un dossier sans carte est un entraînement interrompu.
@@ -134,6 +150,20 @@ def _erreur(reseau: Reseau, lot: Sequence[_Prepare], carte: Carte, machine: str)
     if (mots != _IGNORE).any():
         erreur = erreur + compter(notes_mots.flatten(0, 1), mots.flatten(), ignore_index=_IGNORE)
     return erreur
+
+
+def _juger(
+    reseau: Reseau, temoins: Sequence[_Prepare], carte: Carte, machine: str, lot: int
+) -> float:
+    """Erreur moyenne sur des documents que le modèle n'apprend pas."""
+    reseau.eval()
+    total = 0.0
+    with torch.no_grad():
+        for i in range(0, len(temoins), lot):
+            groupe = temoins[i : i + lot]
+            total += _erreur(reseau, groupe, carte, machine).item() * len(groupe)
+    reseau.train()
+    return total / len(temoins)
 
 
 def _ecrire(reseau: Reseau, exemple: Mapping[str, Any], sortie: Path) -> None:

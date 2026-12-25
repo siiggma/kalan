@@ -15,8 +15,10 @@ from pydantic import TypeAdapter, ValidationError
 
 from kalan import analyse, chaine, evaluation, profils
 from kalan.appris import donnees
+from kalan.contrat import ErreurService, Options
 from kalan.controle import doutes
 from kalan.erreurs import ErreurKalan
+from kalan.evaluation import Mesure
 from kalan.extraction.libre import LecteurLibre, ModeleLibreIllisible
 from kalan.moteur import Kalan
 from kalan.profils import calibrage, detection
@@ -61,6 +63,13 @@ def _analyseur() -> argparse.ArgumentParser:
         "evaluer", parents=[communes, connus], help="champs exacts par type, sur un jeu de test"
     )
     evaluer.add_argument("dossier", type=Path)
+    evaluer.add_argument(
+        "--connexion", type=Path, help="mesurer un service Kalan Engine, avec ce fichier"
+    )
+    evaluer.add_argument(
+        "--second-lecteur", default="jamais", choices=["jamais", "si_doute", "toujours"]
+    )
+    evaluer.add_argument("--modele", help="empreinte d'un modèle appris, posé sur le service")
     evaluer.set_defaults(action=_evaluer)
     entrainer = actions.add_parser(
         "entrainer", help="entraîner un modèle sur un jeu de données, hors du serveur"
@@ -150,10 +159,13 @@ def _evaluer(choix: argparse.Namespace) -> int:
     if types is None:
         return 1
     try:
-        moteur = Kalan(profil=profils.choisir(choix.profil, choix.calibrage))
-        exemples = ((moteur.lire(f), reponse) for f, reponse in evaluation.jeu(choix.dossier))
-        mesures = evaluation.evaluer(exemples, types, libre=_libre(choix))
-    except (ErreurKalan, ModeleLibreIllisible, ValidationError) as erreur:
+        if choix.connexion:
+            mesures = _evaluer_service(choix, types)
+        else:
+            moteur = Kalan(profil=profils.choisir(choix.profil, choix.calibrage))
+            exemples = ((moteur.lire(f), reponse) for f, reponse in evaluation.jeu(choix.dossier))
+            mesures = evaluation.evaluer(exemples, types, libre=_libre(choix))
+    except (ErreurKalan, ErreurService, ModeleLibreIllisible, OSError, ValueError) as erreur:
         print(f"Évaluation arrêtée : {erreur}", file=sys.stderr)
         return 1
     if not mesures:
@@ -172,6 +184,19 @@ def _evaluer(choix: argparse.Namespace) -> int:
     return 0
 
 
+def _evaluer_service(choix: argparse.Namespace, types: list[TypeAttendu]) -> list[Mesure]:
+    from kalan.client import KalanEngine
+
+    options = Options(modele=choix.modele, second_lecteur=choix.second_lecteur)
+    with KalanEngine.local(choix.connexion) as kalan:
+        return evaluation.evaluer_service(kalan, choix.dossier, types, options)
+
+
+def _dire_passage(epoque: int, erreur: float, validation: float | None) -> None:
+    suite = "" if validation is None else f", {validation:.4f} sur la validation"
+    print(f"Passage {epoque} : erreur {erreur:.4f}{suite}", flush=True)
+
+
 def _entrainer(choix: argparse.Namespace) -> int:
     try:
         from kalan.appris.entrainement import Reglages, entrainer
@@ -184,6 +209,8 @@ def _entrainer(choix: argparse.Namespace) -> int:
     try:
         exemples = list(donnees.lire(choix.jeu / donnees.ENTRAINEMENT))
         numero = int(json.loads((choix.jeu / donnees.FICHE).read_text(encoding="utf-8"))["numero"])
+        temoins = choix.jeu / donnees.VALIDATION
+        validation = list(donnees.lire(temoins)) if temoins.is_file() else []
         entrainer(
             exemples,
             choix.depart,
@@ -191,7 +218,8 @@ def _entrainer(choix: argparse.Namespace) -> int:
             choix.nom,
             numero,
             Reglages(epoques=choix.epoques),
-            lambda epoque, erreur: print(f"Passage {epoque} : erreur {erreur:.4f}", flush=True),
+            _dire_passage,
+            validation,
         )
     except (OSError, ValueError, KeyError) as erreur:
         # Une ligne du jeu peut contenir une donnée d'un client : seul le genre est affiché.

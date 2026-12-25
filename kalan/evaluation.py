@@ -12,6 +12,8 @@ from pydantic import BaseModel, ConfigDict
 
 from kalan import analyse, chaine
 from kalan.appris import ModeleAppris
+from kalan.client import KalanEngine
+from kalan.contrat import Options
 from kalan.controle import doutes
 from kalan.extraction.libre import LecteurLibre
 from kalan.modeles import Document
@@ -37,7 +39,7 @@ class Mesure(BaseModel):
     documents: int = 0
     pages: int = 0
     secondes: float = 0
-    """Temps du classement et de l'extraction, sans l'OCR."""
+    """Temps du classement et de l'extraction, sans l'OCR. Par le service : tout, l'OCR compris."""
     types_exacts: int = 0
     champs: int = 0
     champs_exacts: int = 0
@@ -45,6 +47,10 @@ class Mesure(BaseModel):
     erreurs_invisibles: int = 0
     """Documents faux que rien n'a signalé. Ils arriveraient tels quels dans la GED."""
     par_champ: list[MesureChamp] = []
+
+
+_Fait = tuple[Document, Reponse, float]
+"""Document analysé, bonne réponse, et temps passé."""
 
 
 def jeu(dossier: Path) -> Iterator[tuple[Path, Reponse]]:
@@ -65,13 +71,36 @@ def evaluer(
     La mémoire des corrections n'est pas mesurée : elle dépend de l'ordre d'arrivée des documents.
     """
     aides = chaine.Aides(modele=modele, libre=libre)
+
+    def analyser() -> Iterator[_Fait]:
+        for lu, reponse in exemples:
+            debut = time.perf_counter()
+            document = chaine.analyser(lu, types, aides=aides)
+            yield document, reponse, time.perf_counter() - debut
+
+    return _mesurer(analyser(), types)
+
+
+def evaluer_service(
+    kalan: KalanEngine, dossier: Path, types: Sequence[TypeAttendu], options: Options
+) -> list[Mesure]:
+    """Mesure un service en marche, avec ses modèles et ses réglages, comme une application."""
+
+    def demander() -> Iterator[_Fait]:
+        for fichier, reponse in jeu(dossier):
+            debut = time.perf_counter()
+            document = kalan.lire(fichier, types, options=options).document
+            yield document, reponse, time.perf_counter() - debut
+
+    return _mesurer(demander(), types)
+
+
+def _mesurer(faits: Iterable[_Fait], types: Sequence[TypeAttendu]) -> list[Mesure]:
     mesures: dict[str, Mesure] = {}
-    for lu, reponse in exemples:
+    for document, reponse, secondes in faits:
         mesure = mesures.setdefault(reponse.type, Mesure(type=reponse.type))
-        debut = time.perf_counter()
-        document = chaine.analyser(lu, types, aides=aides)
-        mesure.secondes += time.perf_counter() - debut
-        mesure.pages += len(lu.pages)
+        mesure.secondes += secondes
+        mesure.pages += len(document.pages)
         code = document.type.valeur if document.type else None
         lus = {c.cle: c.valeur or "" for c in document.champs}
         exacts = {cle: lus.get(cle, "") == valeur for cle, valeur in reponse.champs.items()}

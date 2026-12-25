@@ -1,7 +1,8 @@
 """Exemples annotés, et étiquettes données à chaque mot.
 
-Un jeu de données est un dossier : `jeu.json`, `entrainement.jsonl` et `test.jsonl`, un document
-par ligne.
+Un jeu de données est un dossier : `jeu.json`, puis un document par ligne dans trois fichiers.
+`entrainement.jsonl` apprend, `validation.jsonl` choisit quand s'arrêter, et `test.jsonl` note.
+Le modèle ne voit jamais le test. Sans validation, le dernier passage est gardé.
 """
 
 from collections.abc import Iterator, Sequence
@@ -13,7 +14,8 @@ from pydantic import BaseModel, ConfigDict
 from kalan.modeles import Mot, Page
 
 RIEN = "O"
-ENTRAINEMENT, TEST, FICHE = "entrainement.jsonl", "test.jsonl", "jeu.json"
+ENTRAINEMENT, VALIDATION, TEST = "entrainement.jsonl", "validation.jsonl", "test.jsonl"
+FICHE = "jeu.json"
 
 
 class Exemple(BaseModel):

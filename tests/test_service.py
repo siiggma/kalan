@@ -476,6 +476,34 @@ def test_memes_resultats_que_l_appel_direct(tmp_path: Path, moteur: Kalan) -> No
             assert "lecture" in resultat.durees_ms
 
 
+def test_evaluer_le_service(
+    tmp_path: Path, moteur: Kalan, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Le service est noté comme l'appel direct : même jeu, mêmes nombres."""
+    from kalan.commandes import principal
+
+    jeu, types = tmp_path / "jeu", tmp_path / "types.json"
+    jeu.mkdir()
+    types.write_text(json.dumps([t.model_dump(mode="json") for t in corpus.TYPES]), "utf-8")
+    lignes = ["FACTURE", "Facture n° F-100001", "Total TTC : 10,00"]
+    for nom, numero in (("juste", "F-100001"), ("faux", "F-9")):
+        fabrique.pdf(jeu / f"{nom}.pdf", [lignes])
+        reponse = {"type": "facture", "champs": {"numero": numero}}
+        (jeu / f"{nom}.pdf.json").write_text(json.dumps(reponse), "utf-8")
+    commande = ["evaluer", str(jeu), "--types", str(types), "--json"]
+    with lancer(tmp_path / "s", Imprime) as essai:
+        connexion = tmp_path / "connexion.json"
+        demarrage.creer_cle(essai.dossier, "evaluation", connexion, essai.adresse)
+        assert principal([*commande, "--connexion", str(connexion)]) == 0
+        [service] = json.loads(capsys.readouterr().out)
+        assert principal([*commande, "--connexion", str(connexion), "--modele", "ab" * 32]) == 1
+        assert "modèle" in capsys.readouterr().err
+    assert principal(commande) == 0
+    [direct] = json.loads(capsys.readouterr().out)
+    assert (service["documents"], service["champs_exacts"]) == (2, 1)
+    assert service | {"secondes": 0} == direct | {"secondes": 0}
+
+
 def test_une_correction_aide_le_document_suivant(tmp_path: Path, moteur: Kalan) -> None:
     lignes = ["FACTURE", "Total TTC : 10,00", "Dossier suivi par Awa Essai", "Papier 60,00"]
     un = fabrique.pdf(tmp_path / "un.pdf", [lignes])

@@ -19,6 +19,7 @@ uv run kalan mesurer dossier/
 uv run kalan analyser fichier.pdf --types types.json
 uv run kalan evaluer jeu_test/ --types types.json
 uv run kalan evaluer jeu_test/ --types types.json --gliner modeles/gliner
+uv run kalan evaluer jeu_test/ --types types.json --connexion connexion.json
 ```
 
 ```python
@@ -147,7 +148,8 @@ uv sync --extra entrainement
 uv run kalan entrainer jeu-3 --depart lilt-xlm-roberta-base --sortie modele-3 --nom modele-3
 ```
 
-`jeu-3` est exporté par Colibri Document. Le modèle est rapproché des règles : quand ils ne sont pas
+`jeu-3` est exporté par Colibri Document. S'il contient `validation.jsonl`, le meilleur passage sur
+ces documents est gardé, au lieu du dernier. Le jeu de test ne sert jamais ici. Le modèle est rapproché des règles : quand ils ne sont pas
 d'accord, la valeur part en vérification. Un champ que le modèle n'a jamais vu reste aux règles.
 Seul un modèle minuscule, sur des données fabriquées, a été entraîné à ce jour. La qualité réelle
 n'est donc pas mesurée.
