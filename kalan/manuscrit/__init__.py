@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
+from kalan.llama import LectureIndisponible as LectureIndisponible
+
 if TYPE_CHECKING:
     # Une application qui contrôle seulement des valeurs n'a pas besoin de NumPy.
     from kalan.ocr import Image
