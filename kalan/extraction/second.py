@@ -15,7 +15,7 @@ from kalan.extraction import calcul, cles, dates, memoire
 from kalan.extraction.conversion import convertir
 from kalan.extraction.libre import DESACCORD as LIBELLE_CONTESTE
 from kalan.extraction.libre import PROPOSE as SANS_LIBELLE
-from kalan.extraction.regles import PLUSIEURS, isoler
+from kalan.extraction.regles import PLUSIEURS, est_un_identifiant, isoler
 from kalan.extraction.zone import permise
 from kalan.modeles import Champ, Document, Mot, Page
 from kalan.texte import Ligne, lignes, simplifier
@@ -120,10 +120,13 @@ def _questions(champs: Collection[ChampAttendu]) -> dict[str, ChampAttendu]:
 def _retrouver(
     pages: Sequence[Page], contenu: Sequence[tuple[Page, Ligne]], champ: ChampAttendu, dit: str
 ) -> _Lu | None:
+    trouves: list[tuple[int, _Lu]] = []
     for page, ligne in contenu:
         for debut, fin in _places(ligne, champ.genre, dit):
             mots = ligne.mots(debut, fin)
             if not mots or any(m.manuscrit for m in mots):
+                continue
+            if est_un_identifiant(champ, ligne.texte[:debut]):
                 continue
             texte = ligne.texte[debut:fin]
             valeur, raison = convertir(champ, isoler(champ.genre, texte), page.langue)
@@ -133,8 +136,16 @@ def _retrouver(
                 champ, valeur, dit
             ):
                 continue
-            return _Lu(texte, valeur, raison, mots)
-    return None
+            trouves.append((_nettete(ligne, debut, fin, dit), _Lu(texte, valeur, raison, mots)))
+    # À égalité, `max` garde la première place de la page.
+    return max(trouves, key=lambda t: t[0])[1] if trouves else None
+
+
+def _nettete(ligne: Ligne, debut: int, fin: int, dit: str) -> int:
+    """« EXEMPLE » écrit seul vaut mieux que « exemple » pris dans « aide@exemple.fr »."""
+    colles = ligne.texte[max(debut - 1, 0) : debut] + ligne.texte[fin : fin + 2].rstrip(" .,;:)")
+    seul = not colles.strip(" \t(")
+    return 2 * seul + (ligne.texte[debut:fin] == dit)
 
 
 def _egal(champ: ChampAttendu, valeur: str, dit: str) -> bool:

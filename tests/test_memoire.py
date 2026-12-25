@@ -136,3 +136,23 @@ def test_un_total_qui_change_de_page_est_suivi(ajoutees: int) -> None:
     assert (solde.valeur, solde.modele) == ("80.00", "memoire")
     assert solde.mots[0].startswith(f"p{ajoutees + 2}")
     assert solde.raison == memoire.A_CONFIRMER, "une seule correction compte une fois"
+
+
+def test_un_tiret_seul_arrete_le_nom() -> None:
+    _, valeurs = completer(releve("Yao Exemple - 2", "100003", "90,00"), PREMIER)
+    assert valeurs["titulaire"] == "Yao Exemple"
+
+
+def test_un_pied_de_page_reecrit_garde_la_presentation() -> None:
+    """Tous les mots sont là, mais dix sur vingt-trois ont changé de place sur leur ligne."""
+    bouges = "Agence centrale ANNUEL destiné client Document édité automatiquement sans signature"
+    nouveau = releve("Yao", "100003", "90,00")
+    decales = [
+        m.model_copy(update={"position": (g + 0.1, h, d + 0.1, b)})
+        if m.texte in bouges.split()
+        else m
+        for m in nouveau.mots
+        for g, h, d, b in [m.position]
+    ]
+    _, valeurs = completer(nouveau.model_copy(update={"mots": decales}), PREMIER)
+    assert valeurs["contrat"] == "100003"

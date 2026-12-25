@@ -88,6 +88,12 @@ def prouves(attendu: TypeAttendu, valeurs: Mapping[str, str]) -> set[str]:
     }
 
 
+def acceptable(champ: ChampAttendu, valeur: str) -> bool:
+    """Faux si ce numéro ne peut pas être celui du champ : sa clé de contrôle est fausse."""
+    genre = _genre(champ)
+    return genre is None or genre.juste(_serrer(valeur))
+
+
 def a_une_cle(champ: ChampAttendu) -> bool:
     return _genre(champ) is not None
 

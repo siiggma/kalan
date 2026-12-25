@@ -478,3 +478,24 @@ def test_un_article_de_loi_n_est_pas_un_montant() -> None:
     lignes = page("TVA non applicable, art. 293 B du CGI")
     lu = analyse.analyser(Document(document="x", pages=[lignes]), [type_], "f")
     assert lu.champs[0].valeur is None
+
+
+@pytest.mark.parametrize(
+    ("ligne", "attendu"),
+    [
+        ("Client : Société Fictive", "Société Fictive"),
+        ("Identifiant Client : ab100001-essai", None),
+        ("Code client : 100001", None),
+        ("Client n° 100001", None),
+        ("Client Noël Essai", "Noël Essai"),
+        ("Le client doit payer", None),
+        ("Le client Awa Essai", "Awa Essai"),
+        ("Client : ab-essai", "ab-essai"),
+    ],
+)
+def test_l_identifiant_du_client_n_est_pas_son_nom(ligne: str, attendu: str | None) -> None:
+    assert seul("texte", ligne, libelles=["Client"])[0] == attendu
+    if attendu is None and "00001" in ligne:
+        # Un champ qui demande cet identifiant le reçoit.
+        nom = "Identifiant, code ou n° client"
+        assert seul("texte", ligne, libelles=["Client"], nom=nom)[0]

@@ -44,6 +44,8 @@ _AUTRES_DATES = {
     *"echeance limite paiement livraison commande due delivery order expiration".split(),
     *"reglement prestation naissance".split(),
 }
+_IDENTIFIANTS = {*"identifiant id numero no n code reference ref matricule".split()}
+_MOTS_AVANT = 3
 _LIAISON = re.compile(r"(?:[\s:=.–—_*]|-(?!\d))*")
 
 
@@ -124,7 +126,7 @@ def _chercher(
         for libelle in libelles:
             champ = attendu.champ(libelle.champ)
             assert champ is not None
-            if page.numero not in permises[champ.cle]:
+            if page.numero not in permises[champ.cle] or _faux_nom(champ, contenu, libelle):
                 continue
             vus.add(champ.cle)
             if champ.manuscrit:
@@ -348,13 +350,47 @@ def _valeur(
     return _candidat(ligne, place, champ, langue, regle, rang)
 
 
+def _faux_nom(champ: ChampAttendu, contenu: Sequence[Ligne], libelle: Libelle) -> bool:
+    """« Identifiant client : ab123 » et « Client n° 12 » ne donnent pas le nom du client.
+
+    « La facture a été réglée » non plus, même si le libellé « Facturé à » s'y lit sans accents.
+    """
+    if champ.genre is not GenreChamp.TEXTE:
+        return False
+    ligne = contenu[libelle.ligne].simple
+    avant = re.findall(r"[^\W_]+", ligne[: libelle.debut].rpartition("\t")[2])[-1:]
+    if avant and re.match(r" +[^\W\d_]", contenu[libelle.ligne].texte[libelle.fin :]):
+        phrase = contenu[libelle.ligne].texte[libelle.fin :].lstrip()
+        if phrase[0].islower():
+            return True
+    apres = re.match(r"[ .]*([^\W\d_]+)[°º. ]", ligne[libelle.fin :])
+    mots = {*avant, *([apres[1]] if apres else [])}
+    return bool(mots & _IDENTIFIANTS - _mots_connus(champ))
+
+
+def est_un_identifiant(champ: ChampAttendu, avant: str) -> bool:
+    """Vrai si le texte placé juste avant la valeur annonce un identifiant, pas un nom.
+
+    Dans « Client n° 12 Durand », le numéro est déjà passé : « Durand » reste un nom.
+    """
+    if champ.genre is not GenreChamp.TEXTE:
+        return False
+    mots = re.findall(r"[^\W_]+", simplifier(avant))
+    chiffres = [i for i, mot in enumerate(mots) if any(c.isdigit() for c in mot)]
+    proches = mots[chiffres[-1] + 1 if chiffres else 0 :][-_MOTS_AVANT:]
+    return bool(set(proches) & _IDENTIFIANTS - _mots_connus(champ))
+
+
+def _mots_connus(champ: ChampAttendu) -> set[str]:
+    nommes = " ".join((champ.cle, champ.nom, *champ.libelles))
+    return set(re.findall(r"[^\W_]+", simplifier(nommes)))
+
+
 def _autre_date(champ: ChampAttendu, avant: str) -> bool:
     """« Date limite de paiement : 15/03/2027 » n'est pas la date de la facture."""
     if champ.genre is not GenreChamp.DATE:
         return False
-    nommes = " ".join((champ.cle, champ.nom, *champ.libelles))
-    connus = set(re.findall(r"[^\W_]+", simplifier(nommes)))
-    return bool(_AUTRES_DATES & set(re.findall(r"[^\W_]+", avant)) - connus)
+    return bool(_AUTRES_DATES & set(re.findall(r"[^\W_]+", avant)) - _mots_connus(champ))
 
 
 def _candidat(

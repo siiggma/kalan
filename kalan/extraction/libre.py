@@ -4,15 +4,16 @@ Ce modèle se trompe parfois en étant sûr de lui. Il ne décide donc jamais se
 les règles ont trouvé, signale un désaccord, ou propose une valeur à confirmer.
 """
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
+from kalan.extraction import cles
 from kalan.extraction.conversion import convertir
-from kalan.extraction.regles import PLUSIEURS, isoler
+from kalan.extraction.regles import PLUSIEURS, est_un_identifiant, isoler
 from kalan.extraction.zone import permise
 from kalan.modeles import Champ, Document, Mot
-from kalan.texte import Ligne, lignes
+from kalan.texte import Ligne, lignes, simplifier
 from kalan.types import ChampAttendu, TypeAttendu
 from kalan.valeurs import GenreChamp
 
@@ -20,6 +21,9 @@ PROPOSE = "Trouvé sans libellé, à confirmer"
 DESACCORD = "Le libellé et le modèle donnent deux valeurs différentes"
 _GENRES = {GenreChamp.TEXTE, GenreChamp.NUMERO, GenreChamp.DATE, GenreChamp.MONTANT}
 _ACCORD, _DOUTE = 0.97, 0.5
+_PROPRES = {GenreChamp.TEXTE, GenreChamp.DATE}
+"""Genres où deux champs avec la même valeur montrent une erreur : client et fournisseur, date et
+échéance. Un montant peut se répéter, comme un total sans TVA."""
 _FORT = 0.9
 """Score à partir duquel le modèle peut mettre en doute un libellé."""
 
@@ -69,15 +73,15 @@ def completer(
     questions = {cle: c.nom.lower() for cle, c in demandes.items()}
     textes = [ligne.texte for _, ligne in contenu]
     reponses = lecteur.chercher(textes, list(dict.fromkeys(questions.values())))
-    lus: dict[str, _Lu] = {}
-    for champ in utiles:
-        for reponse in reponses[questions[champ.cle]]:
+    possibles: dict[str, list[_Lu]] = {c.cle: [] for c in utiles}
+    for cle, trouves in possibles.items():
+        for reponse in reponses[questions[cle]]:
             page, ligne = contenu[reponse.ligne]
-            demande = demandes[champ.cle]
-            lu = _lire(demande, ligne, reponse, page.langue)
-            if lu and permise(document.pages, page, lu.mots, demande):
-                lus[champ.cle] = lu
-                break
+            lu = _lire(demandes[cle], ligne, reponse, page.langue)
+            if lu and permise(document.pages, page, lu.mots, demandes[cle]):
+                trouves.append(lu)
+    lus = {c.cle: possibles[c.cle][0] for c in utiles if c.valeur and possibles[c.cle]}
+    lus |= _proposer(document, demandes, {c.cle: possibles[c.cle] for c in utiles if not c.valeur})
     champs = [
         # Sur un nom, il confond souvent le client et le fournisseur : le libellé l'emporte.
         _choisir(c, lus[c.cle], lecteur.nom, demandes[c.cle].genre is not GenreChamp.TEXTE)
@@ -88,10 +92,35 @@ def completer(
     return document.model_copy(update={"champs": champs})
 
 
+def _proposer(
+    document: Document, demandes: Mapping[str, ChampAttendu], possibles: Mapping[str, list[_Lu]]
+) -> dict[str, _Lu]:
+    """Valeurs des champs vides. La réponse la plus sûre se sert en premier."""
+
+    def marque(cle: str, valeur: str) -> tuple[GenreChamp, str]:
+        return demandes[cle].genre, simplifier(valeur)
+
+    prises = {marque(c.cle, c.valeur) for c in document.champs if c.valeur and c.cle in demandes}
+    ordre = sorted(
+        ((lu.score, cle, lu) for cle, trouves in possibles.items() for lu in trouves),
+        key=lambda x: -x[0],
+    )
+    choisis: dict[str, _Lu] = {}
+    for _, cle, lu in ordre:
+        double = demandes[cle].genre in _PROPRES and marque(cle, lu.valeur) in prises
+        if cle in choisis or double or not cles.acceptable(demandes[cle], lu.valeur):
+            continue
+        choisis[cle] = lu
+        prises.add(marque(cle, lu.valeur))
+    return choisis
+
+
 def _lire(champ: ChampAttendu, ligne: Ligne, reponse: Reponse, langue: str | None) -> _Lu | None:
     texte = ligne.texte[reponse.debut : reponse.fin]
     mots = ligne.mots(reponse.debut, reponse.fin)
     if "\t" in texte or not mots or any(m.manuscrit for m in mots):
+        return None
+    if est_un_identifiant(champ, ligne.texte[: reponse.debut]):
         return None
     valeur, raison = convertir(champ, isoler(champ.genre, texte), langue)
     if valeur is None:

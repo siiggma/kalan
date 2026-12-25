@@ -15,11 +15,14 @@ from kalan.extraction.regles import PLUSIEURS, isoler
 from kalan.modeles import Champ, Document, Mot, Page
 from kalan.texte import simplifier
 from kalan.types import ChampAttendu, TypeAttendu
+from kalan.valeurs import GenreChamp
 
 NOM = "memoire"
 A_CONFIRMER = "Place reprise d'une seule correction, à confirmer"
 _PART = 0.6
 """Part des mots imprimés retrouvés. En dessous, la présentation est trop différente."""
+_MEMES_MOTS, _PART_REDUITE = 0.75, 0.5
+"""Un pied de page réécrit déplace ses mots. Si presque tous sont là, moins de places suffisent."""
 _REPERES = 5
 _GLISSE_X, _GLISSE_Y = 0.03, 0.25
 _SCORE, _DOUTE = 0.95, 0.5
@@ -135,7 +138,9 @@ def _comparer(attendus: Mapping[str, Mot], presents: Mapping[str, Mot]) -> list[
         (x, y), (a, b) = _centre(mot), _centre(autre)
         if abs(a - x) <= _GLISSE_X and abs(b - y) <= _GLISSE_Y:
             communs.append(_Glissement(x, y, a - x, b - y, autre.id))
-    if len(communs) < _REPERES or len(communs) / len(attendus) < _PART:
+    memes = len(attendus.keys() & presents.keys()) / len(attendus) if attendus else 0
+    part = _PART_REDUITE if memes >= _MEMES_MOTS else _PART
+    if len(communs) < _REPERES or len(communs) / len(attendus) < part:
         return None
     return communs
 
@@ -170,7 +175,11 @@ def _relire(
     # Une facture plus longue décale le bas de page, pas le haut : seuls les mots proches comptent.
     proches = sorted(communs, key=lambda c: math.hypot((c.x - x) / 10, c.y - y))[:_REPERES]
     dx, dy = median(c.dx for c in proches), median(c.dy for c in proches)
-    mots = _dans(page, (gauche + dx, haut + dy, droite + dx, bas + dy), {c.mot for c in communs})
+    bornes = {c.mot for c in communs}
+    if champ.genre is GenreChamp.TEXTE:
+        # « EXEMPLE - 2 rue du Port » : un tiret seul sépare le nom de l'adresse.
+        bornes |= {m.id for m in page.mots if not any(c.isalnum() for c in m.texte)}
+    mots = _dans(page, (gauche + dx, haut + dy, droite + dx, bas + dy), bornes)
     if not mots:
         return None
     texte = isoler(champ.genre, " ".join(m.texte for m in mots))

@@ -130,3 +130,15 @@ def test_nuextract_repond_mal_ou_pas(tmp_path: Path) -> None:
         assert lecteur.lire(["x y z"], {"a": Question(GenreChamp.TEXTE)}) == {}
     with pytest.raises(LectureIndisponible, match="second lecteur"), _nuextract(tmp_path, "panne"):
         pass
+
+
+def test_un_identifiant_n_est_pas_un_nom() -> None:
+    client = type_de(champ("client", "texte"))
+    (lu,) = lire(client, Faux(client="ab123-xy"), "Identifiant client : ab123-xy")
+    assert lu.valeur is None
+
+
+def test_le_nom_ecrit_seul_vaut_mieux_que_dans_une_adresse() -> None:
+    fournisseur = type_de(champ("fournisseur", "texte"))
+    (lu,) = lire(fournisseur, Faux(fournisseur="EXEMPLE"), "aide@exemple.fr", "EXEMPLE SAS")
+    assert lu.valeur == "EXEMPLE"
