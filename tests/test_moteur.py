@@ -7,6 +7,7 @@ from io import BytesIO
 from pathlib import Path
 
 import fabrique
+import psutil
 import pytest
 from PIL import Image
 
@@ -106,6 +107,34 @@ def test_choix_du_profil(
     monkeypatch.setattr(profils, "gpu_disponible", lambda: gpu)
     monkeypatch.setattr(profils, "memoire_totale", lambda: int(memoire * 1024**3))
     assert profils.choisir().nom == attendu
+
+
+@pytest.mark.parametrize(
+    ("limite", "attendue"), [("2147483648", 2 * 1024**3), ("max", None), ("9" * 18, None)]
+)
+def test_memoire_d_un_conteneur(
+    monkeypatch: pytest.MonkeyPatch, limite: str, attendue: int | None
+) -> None:
+    monkeypatch.setattr(Path, "read_text", lambda *_, **__: limite)
+    machine = psutil.virtual_memory().total
+    assert profils.memoire_totale() == (min(attendue, machine) if attendue else machine)
+
+
+@pytest.mark.parametrize(
+    ("coeurs", "pages", "fils"), [(1, 1, 1), (4, 1, 4), (8, 2, 4), (16, 4, 4), (32, 4, 8)]
+)
+def test_partage_des_coeurs(
+    monkeypatch: pytest.MonkeyPatch, coeurs: int, pages: int, fils: int
+) -> None:
+    monkeypatch.setattr(profils, "_processeurs", lambda: coeurs)
+    profil = profils.choisir("cpu_16go")
+    assert (profil.pages_en_parallele, profil.fils_par_page) == (pages, fils)
+    assert profils.choisir("cpu_8go").pages_en_parallele == 1
+
+
+def test_un_profil_impose_l_emporte(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(profils, "gpu_disponible", lambda: True)
+    assert profils.choisir("cpu_8go").nom == "cpu_8go"
 
 
 def test_profil_ou_langue_inconnus() -> None:

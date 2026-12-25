@@ -1,0 +1,150 @@
+{
+  "facture-complete": {
+    "type": "facture",
+    "champs": {
+      "numero": ["FA-100001", "regles"],
+      "date": ["2026-12-24", "regles"],
+      "echeance": ["2027-01-23", "regles"],
+      "client": ["Awa Essai", "regles"],
+      "siret": ["100", "regles"],
+      "ht": ["100.00", "regles"],
+      "tva": ["20.00", "regles"],
+      "ttc": ["120.00", "regles"],
+      "iban": ["FR76", "regles"]
+    },
+    "controles": []
+  },
+  "facture-scannee": {
+    "type": "facture",
+    "champs": {
+      "numero": ["FA-100001", "regles"],
+      "date": ["2026-12-24", "regles"],
+      "echeance": ["2027-01-23", "regles"],
+      "client": ["Awa Essai", "regles"],
+      "siret": ["100", "regles"],
+      "ht": ["100.00", "regles"],
+      "tva": ["20.00", "regles"],
+      "ttc": ["120.00", "regles"],
+      "iban": ["FR76", "regles"]
+    },
+    "controles": []
+  },
+  "facture-deux-pages": {
+    "type": "facture",
+    "champs": {
+      "numero": ["FA-100001", "regles"],
+      "date": ["2026-12-24", "regles"],
+      "echeance": ["2027-01-23", "regles"],
+      "client": ["Awa Essai", "regles"],
+      "siret": ["100", "regles"],
+      "ht": ["100.00", "regles"],
+      "tva": ["20.00", "regles"],
+      "ttc": ["120.00", "regles"],
+      "iban": ["FR76", "regles"]
+    },
+    "controles": []
+  },
+  "libelles-inconnus": {
+    "type": "facture",
+    "champs": {
+      "numero": [null, "regles", "Libellé introuvable"],
+      "date": [null, "regles", "Libellé introuvable"],
+      "echeance": [null, "regles", "Libellé introuvable"],
+      "client": [null, "regles", "Libellé introuvable"],
+      "siret": [null, "regles", "Libellé introuvable"],
+      "ht": ["100.00", "calcul"],
+      "tva": ["18.00", "calcul"],
+      "ttc": ["118.00", "calcul"],
+      "iban": [null, "regles", "Libellé introuvable"]
+    },
+    "controles": ["Numéro de facture : valeur obligatoire", "Total TTC : valeur obligatoire"]
+  },
+  "francs-cfa": {
+    "type": "facture",
+    "champs": {
+      "numero": ["100003", "regles"],
+      "date": ["2027-02-02", "regles"],
+      "echeance": [null, "regles", "Libellé introuvable"],
+      "client": ["Koffi Test", "regles"],
+      "siret": [null, "regles", "Libellé introuvable"],
+      "ht": ["1000000", "regles"],
+      "tva": ["180000", "regles"],
+      "ttc": ["1180000", "regles"],
+      "iban": [null, "regles", "Libellé introuvable"]
+    },
+    "controles": []
+  },
+  "deux-taux": {
+    "type": "facture",
+    "champs": {
+      "numero": ["FA-100004", "regles"],
+      "date": [null, "regles", "Libellé introuvable"],
+      "echeance": [null, "regles", "Libellé introuvable"],
+      "client": [null, "regles", "Libellé introuvable"],
+      "siret": [null, "regles", "Libellé introuvable"],
+      "ht": ["300.00", "regles"],
+      "tva": ["40.00", "regles", "Plusieurs valeurs possibles dans le document"],
+      "ttc": ["350.00", "regles"],
+      "iban": [null, "regles", "Libellé introuvable"]
+    },
+    "controles": ["Total TTC : le calcul donne un écart de -10.00"]
+  },
+  "echeance-seule": {
+    "type": "facture",
+    "champs": {
+      "numero": ["FA-100005", "regles"],
+      "date": ["2027-03-15", "regles"],
+      "echeance": [null, "regles", "Libellé introuvable"],
+      "client": [null, "regles", "Libellé introuvable"],
+      "siret": [null, "regles", "Libellé introuvable"],
+      "ht": [null, "regles", "Libellé introuvable"],
+      "tva": [null, "regles", "Libellé introuvable"],
+      "ttc": ["90.00", "regles"],
+      "iban": [null, "regles", "Libellé introuvable"]
+    },
+    "controles": []
+  },
+  "iban-coupe": {
+    "type": "facture",
+    "champs": {
+      "numero": ["FA-100006", "regles"],
+      "date": [null, "regles", "Libellé introuvable"],
+      "echeance": [null, "regles", "Libellé introuvable"],
+      "client": [null, "regles", "Libellé introuvable"],
+      "siret": [null, "regles", "Libellé introuvable"],
+      "ht": [null, "regles", "Libellé introuvable"],
+      "tva": [null, "regles", "Libellé introuvable"],
+      "ttc": ["90.00", "regles"],
+      "iban": ["FR76", "regles"]
+    },
+    "controles": []
+  },
+  "calcul-faux": {
+    "type": "facture",
+    "champs": {
+      "numero": ["100007", "regles"],
+      "date": [null, "regles", "Libellé introuvable"],
+      "echeance": [null, "regles", "Libellé introuvable"],
+      "client": [null, "regles", "Libellé introuvable"],
+      "siret": [null, "regles", "Libellé introuvable"],
+      "ht": ["100.00", "regles"],
+      "tva": ["20.00", "regles"],
+      "ttc": ["125.00", "regles"],
+      "iban": [null, "regles", "Libellé introuvable"]
+    },
+    "controles": ["Total TTC : le calcul donne un écart de -5.00"]
+  },
+  "releve": {
+    "type": "releve",
+    "champs": {
+      "compte": ["100001", "regles"],
+      "solde": ["1250.00", "regles"]
+    },
+    "controles": []
+  },
+  "inconnu": {
+    "type": null,
+    "champs": {},
+    "controles": []
+  }
+}
