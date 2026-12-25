@@ -3,22 +3,24 @@
 import argparse
 import io
 import json
-import platform
 import sys
 import threading
 import time
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
 import psutil
 from pydantic import TypeAdapter, ValidationError
 
-from kalan import analyse, chaine, evaluation
+from kalan import analyse, chaine, evaluation, profils
 from kalan.appris import donnees
 from kalan.controle import doutes
 from kalan.erreurs import ErreurKalan
 from kalan.extraction.libre import LecteurLibre, ModeleLibreIllisible
 from kalan.moteur import Kalan
+from kalan.profils import calibrage, detection
+from kalan.service import commandes as service
 from kalan.types import TypeAttendu
 
 
@@ -34,9 +36,8 @@ def principal(arguments: list[str] | None = None) -> int:
 def _analyseur() -> argparse.ArgumentParser:
     analyseur = argparse.ArgumentParser(prog="kalan", description="Lecture de documents")
     communes = argparse.ArgumentParser(add_help=False)
-    communes.add_argument(
-        "--profil", default="auto", choices=["auto", "cpu_8go", "cpu_16go", "gpu"]
-    )
+    communes.add_argument("--profil", default="auto", choices=profils.PROFILS)
+    communes.add_argument("--calibrage", type=Path, help="mesures faites par « kalan calibrer »")
     communes.add_argument("--json", action="store_true", help="résultat en JSON")
     actions = analyseur.add_subparsers(required=True, metavar="commande")
     lire = actions.add_parser("lire", parents=[communes], help="lire un fichier")
@@ -70,7 +71,33 @@ def _analyseur() -> argparse.ArgumentParser:
     entrainer.add_argument("--nom", required=True)
     entrainer.add_argument("--epoques", type=int, default=10)
     entrainer.set_defaults(action=_entrainer)
+    machine = actions.add_parser("machine", help="processeur, mémoire et moteurs de calcul")
+    machine.set_defaults(action=_machine)
+    calibrer = actions.add_parser("calibrer", help="mesurer la machine avec des pages fictives")
+    calibrer.add_argument("--sortie", type=Path, required=True, help="fichier à écrire")
+    calibrer.set_defaults(action=_calibrer)
+    service.ajouter(actions)
     return analyseur
+
+
+def _machine(_: argparse.Namespace) -> int:
+    print(_json(asdict(detection.machine())))
+    return 0
+
+
+def _calibrer(choix: argparse.Namespace) -> int:
+    def dire(mesure: calibrage.Mesure) -> None:
+        temps = f"{mesure.secondes_par_page} s par page" if mesure.meme_texte else "écarté"
+        print(f"{mesure.moteur}, {mesure.pages_en_parallele} à la fois : {temps}", flush=True)
+
+    try:
+        fait = calibrage.calibrer(dire=dire)
+        calibrage.ecrire(choix.sortie, fait)
+    except (ErreurKalan, OSError) as erreur:
+        print(f"Calibrage impossible : {erreur}", file=sys.stderr)
+        return 1
+    print(f"Choisi : {fait.moteur}, {fait.pages_en_parallele} à la fois")
+    return 0
 
 
 def _types(chemin: Path) -> list[TypeAttendu] | None:
@@ -96,7 +123,7 @@ def _analyser(choix: argparse.Namespace) -> int:
     if choix.type and analyse.trouver(types, choix.type) is None:
         print(f"Le type « {choix.type} » n'existe pas dans {choix.types}", file=sys.stderr)
         return 1
-    moteur = Kalan(profil=choix.profil)
+    moteur = Kalan(profil=profils.choisir(choix.profil, choix.calibrage))
     try:
         aides = chaine.Aides(libre=_libre(choix))
         document = moteur.analyser(moteur.lire(choix.fichier), types, choix.type, aides=aides)
@@ -123,7 +150,7 @@ def _evaluer(choix: argparse.Namespace) -> int:
     if types is None:
         return 1
     try:
-        moteur = Kalan(profil=choix.profil)
+        moteur = Kalan(profil=profils.choisir(choix.profil, choix.calibrage))
         exemples = ((moteur.lire(f), reponse) for f, reponse in evaluation.jeu(choix.dossier))
         mesures = evaluation.evaluer(exemples, types, libre=_libre(choix))
     except (ErreurKalan, ModeleLibreIllisible, ValidationError) as erreur:
@@ -176,7 +203,7 @@ def _entrainer(choix: argparse.Namespace) -> int:
 
 def _lire(choix: argparse.Namespace) -> int:
     try:
-        document = Kalan(profil=choix.profil).lire(choix.fichier)
+        document = Kalan(profil=profils.choisir(choix.profil, choix.calibrage)).lire(choix.fichier)
     except ErreurKalan as erreur:
         if choix.json:
             print(_json({"erreur": {"code": erreur.code, "message": erreur.message}}))
@@ -192,7 +219,7 @@ def _mesurer(choix: argparse.Namespace) -> int:
     if not fichiers:
         print("Aucun fichier dans ce dossier", file=sys.stderr)
         return 1
-    moteur = Kalan(profil=choix.profil)
+    moteur = Kalan(profil=profils.choisir(choix.profil, choix.calibrage))
     lignes: list[dict[str, Any]] = []
     with _PicMemoire() as pic:
         for fichier in fichiers:
@@ -206,8 +233,8 @@ def _mesurer(choix: argparse.Namespace) -> int:
             ligne["secondes"] = round(time.perf_counter() - debut, 2)
             lignes.append(ligne)
     resume = {
-        "processeur": _processeur(),
-        "coeurs": psutil.cpu_count(),
+        "processeur": detection.machine().processeur,
+        "coeurs": detection.coeurs_permis(),
         "profil": moteur.profil.nom,
         "moteur": moteur.profil.moteur,
         "pages_en_parallele": moteur.profil.pages_en_parallele,
@@ -231,16 +258,6 @@ def _mesurer(choix: argparse.Namespace) -> int:
 
 def _json(valeur: object) -> str:
     return json.dumps(valeur, ensure_ascii=False, indent=2)
-
-
-def _processeur() -> str:
-    try:
-        for ligne in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
-            if ligne.startswith("model name"):
-                return ligne.split(":", 1)[1].strip()
-    except OSError:
-        pass
-    return platform.processor() or platform.machine()
 
 
 class _PicMemoire:

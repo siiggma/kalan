@@ -7,7 +7,7 @@ Moteur de lecture de Colibri Document. Il lit un PDF, une image, un fichier Word
 Il faut Python 3.12 ou plus récent, [uv](https://docs.astral.sh/uv/) et, pour Word et Excel, LibreOffice.
 
 ```text
-uv sync
+uv sync --extra service
 ```
 
 ## Utiliser
@@ -68,9 +68,54 @@ with GlmOcr(programme, modele, vision) as glm:
 GLM-OCR. Le modèle tourne sur ce poste, dans un processus à part, et rend sa mémoire à la fin. Une
 personne vérifie toujours un document qui contient un champ manuscrit.
 
-Le profil est choisi d'après la machine. On peut l'imposer avec `--profil cpu_8go`, `cpu_16go` ou `gpu`. Le profil `gpu` demande `onnxruntime-gpu` ; il n'a pas encore été essayé.
+Le profil est choisi d'après la machine. On peut l'imposer avec `--profil cpu_8go`, `cpu_16go`, `gpu` ou `sur` (ONNX Runtime, une page à la fois). Le profil `gpu` demande `onnxruntime-gpu` ; il n'a pas encore été essayé.
 
 Si LibreOffice n'est pas trouvé, indiquer son chemin dans la variable `KALAN_SOFFICE`.
+
+## Kalan Engine, le service
+
+| Installation | Contenu |
+| --- | --- |
+| `kalan` | Contrat, client et contrôles : aucun modèle |
+| `kalan[moteur]` | La lecture et les modèles, pour un usage direct en Python |
+| `kalan[service]` | Le moteur et l'API |
+
+```text
+uv run kalan cle creer colibri --dossier donnees --fichier connexion.json
+uv run kalan servir --dossier donnees --gliner modeles/gliner
+```
+
+```python
+from kalan.client import KalanEngine
+
+with KalanEngine.local() as kalan:
+    resultat = kalan.lire("facture.pdf", types)
+```
+
+Le client cherche sa connexion dans `KALAN_CONNEXION`, sinon dans `/etc/kalan/connexion.json` ou
+`C:\ProgramData\Kalan\connexion.json`.
+
+- Le service écoute seulement sa machine. Une écoute sur le réseau demande `--certificat` et
+  `--cle-privee`.
+- Chaque lecteur est un processus à part. Un fichier piégé n'arrête que lui.
+- Fichiers, résultats, profils et corrections sont chiffrés avec `donnees/cle.bin`. Sous Windows, ce
+  sont les droits du dossier qui protègent cette clé.
+- `effacer` retire tout ce que Kalan garde d'un document. Sinon, il s'efface après 24 heures.
+- L'API est décrite dans `docs/openapi.json`. Un test refuse tout changement qui n'y est pas.
+
+## Adapter Kalan à la machine
+
+```text
+uv run kalan machine
+uv run kalan calibrer --sortie donnees/calibrage.json
+```
+
+Le calibrage lit des pages fictives avec chaque moteur de calcul installé, et garde le plus rapide
+parmi ceux qui lisent le même texte. Il n'est plus suivi si le processeur, les cœurs, la mémoire ou
+une version change. Rien n'a encore été mesuré sur un processeur AMD.
+
+Mesuré sur 4 cœurs Intel à 2,3 GHz, 20 factures fictives d'une page, avec GLiNER : 17 pages par minute
+et 3,2 Go avec un lecteur, 21 pages et 6 Go avec deux.
 
 ## Réutiliser une correction
 
@@ -95,10 +140,11 @@ n'est donc pas mesurée.
 ## Vérifier le code
 
 ```text
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy
-uv run pytest
+uv sync --extra service
+uv run --extra service ruff check .
+uv run --extra service ruff format --check .
+uv run --extra service mypy
+uv run --extra service pytest
 ```
 
 ## Une seule chaîne d'extraction

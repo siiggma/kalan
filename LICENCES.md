@@ -18,6 +18,9 @@ La déclaration de licence des modèles est dans le fichier `MODEL_LICENSES.md` 
 | Bibliothèque | Version | Licence |
 | --- | --- | --- |
 | mini-racer | 0.14.1 | ISC ; V8 sous BSD 3 clauses, données ICU sous licence Unicode |
+| cryptography (service) | 51.0.1 | Apache 2.0 ou BSD 3 clauses |
+| fastapi (service) | 0.168.4 | MIT |
+| uvicorn (service) | 0.58.0 | BSD 3 clauses |
 | numpy | 2.5.5 | BSD 3 clauses, 0BSD, MIT, Zlib, CC0 |
 | onnxruntime | 1.32.0 | MIT |
 | opencv-python-headless | 5.1.0.95 | Apache 2.0 |

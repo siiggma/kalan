@@ -1,0 +1,2784 @@
+{
+ "components": {
+  "schemas": {
+   "Calcul-Input": {
+    "additionalProperties": false,
+    "properties": {
+     "gravite": {
+      "default": "bloquant",
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Message",
+      "type": "string"
+     },
+     "moins": {
+      "default": [],
+      "items": {
+       "pattern": "^[a-z][a-z0-9_]{0,49}$",
+       "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Moins",
+      "type": "array"
+     },
+     "plus": {
+      "items": {
+       "pattern": "^[a-z][a-z0-9_]{0,49}$",
+       "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Plus",
+      "type": "array"
+     },
+     "regle": {
+      "const": "calcul",
+      "default": "calcul",
+      "title": "Regle",
+      "type": "string"
+     },
+     "taux": {
+      "default": [],
+      "items": {
+       "anyOf": [
+        {
+         "exclusiveMaximum": 100.0,
+         "exclusiveMinimum": 0.0,
+         "type": "number"
+        },
+        {
+         "type": "string"
+        }
+       ]
+      },
+      "maxItems": 20,
+      "title": "Taux",
+      "type": "array"
+     },
+     "tolerance": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": "0",
+      "title": "Tolerance"
+     },
+     "total": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Total",
+      "type": "string"
+     }
+    },
+    "required": [
+     "plus",
+     "total"
+    ],
+    "title": "Calcul",
+    "type": "object"
+   },
+   "Calcul-Output": {
+    "additionalProperties": false,
+    "properties": {
+     "gravite": {
+      "default": "bloquant",
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Message",
+      "type": "string"
+     },
+     "moins": {
+      "default": [],
+      "items": {
+       "pattern": "^[a-z][a-z0-9_]{0,49}$",
+       "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Moins",
+      "type": "array"
+     },
+     "plus": {
+      "items": {
+       "pattern": "^[a-z][a-z0-9_]{0,49}$",
+       "type": "string"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "title": "Plus",
+      "type": "array"
+     },
+     "regle": {
+      "const": "calcul",
+      "default": "calcul",
+      "title": "Regle",
+      "type": "string"
+     },
+     "taux": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Taux",
+      "type": "array"
+     },
+     "tolerance": {
+      "default": "0",
+      "title": "Tolerance",
+      "type": "string"
+     },
+     "total": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Total",
+      "type": "string"
+     }
+    },
+    "required": [
+     "plus",
+     "total"
+    ],
+    "title": "Calcul",
+    "type": "object"
+   },
+   "Capacites": {
+    "properties": {
+     "formats": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Formats",
+      "type": "array"
+     },
+     "langues": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Langues",
+      "type": "array"
+     },
+     "limites": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "title": "Limites",
+      "type": "object"
+     },
+     "manuscrit": {
+      "default": false,
+      "title": "Manuscrit",
+      "type": "boolean"
+     },
+     "moteurs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Moteurs",
+      "type": "array"
+     },
+     "sans_libelle": {
+      "default": false,
+      "title": "Sans Libelle",
+      "type": "boolean"
+     },
+     "scores_calibres": {
+      "default": false,
+      "title": "Scores Calibres",
+      "type": "boolean"
+     },
+     "second_lecteur": {
+      "default": false,
+      "title": "Second Lecteur",
+      "type": "boolean"
+     },
+     "version_api": {
+      "default": "1.0",
+      "title": "Version Api",
+      "type": "string"
+     },
+     "version_format": {
+      "title": "Version Format",
+      "type": "integer"
+     },
+     "version_kalan": {
+      "title": "Version Kalan",
+      "type": "string"
+     }
+    },
+    "required": [
+     "version_kalan",
+     "version_format",
+     "formats",
+     "langues",
+     "moteurs",
+     "limites"
+    ],
+    "title": "Capacites",
+    "type": "object"
+   },
+   "Champ": {
+    "additionalProperties": false,
+    "properties": {
+     "cle": {
+      "title": "Cle",
+      "type": "string"
+     },
+     "document_source": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Document Source"
+     },
+     "modele": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Modele"
+     },
+     "mots": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Mots",
+      "type": "array"
+     },
+     "origine": {
+      "enum": [
+       "recuperation",
+       "manuel",
+       "referentiel",
+       "script"
+      ],
+      "title": "Origine",
+      "type": "string"
+     },
+     "raison": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Raison"
+     },
+     "score": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score"
+     },
+     "texte_lu": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Texte Lu"
+     },
+     "valeur": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valeur"
+     }
+    },
+    "required": [
+     "cle",
+     "texte_lu",
+     "valeur",
+     "origine"
+    ],
+    "title": "Champ",
+    "type": "object"
+   },
+   "ChampAttendu": {
+    "additionalProperties": false,
+    "properties": {
+     "cle": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Cle",
+      "type": "string"
+     },
+     "cote": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "droite",
+       "dessous",
+       "gauche",
+       "dessus"
+      ],
+      "title": "Cote",
+      "type": "string"
+     },
+     "forme": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Forme",
+      "type": "string"
+     },
+     "genre": {
+      "$ref": "#/components/schemas/GenreChamp",
+      "default": "texte"
+     },
+     "libelles": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Libelles",
+      "type": "array"
+     },
+     "manuscrit": {
+      "default": false,
+      "title": "Manuscrit",
+      "type": "boolean"
+     },
+     "nom": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Nom",
+      "type": "string"
+     },
+     "obligatoire": {
+      "default": false,
+      "title": "Obligatoire",
+      "type": "boolean"
+     },
+     "options": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Options",
+      "type": "array"
+     },
+     "page": {
+      "default": "toutes",
+      "enum": [
+       "toutes",
+       "premiere",
+       "derniere"
+      ],
+      "title": "Page",
+      "type": "string"
+     },
+     "seuil": {
+      "default": 0.9,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Seuil",
+      "type": "number"
+     },
+     "zone": {
+      "anyOf": [
+       {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+         {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+         },
+         {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+         },
+         {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+         },
+         {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+         }
+        ],
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Zone"
+     }
+    },
+    "required": [
+     "cle",
+     "nom"
+    ],
+    "title": "ChampAttendu",
+    "type": "object"
+   },
+   "CodeErreur": {
+    "enum": [
+     "FICHIER_PROTEGE",
+     "FICHIER_ENDOMMAGE",
+     "FORMAT_REFUSE",
+     "FICHIER_TROP_GRAND",
+     "PAGE_ILLISIBLE",
+     "MODELE_INDISPONIBLE"
+    ],
+    "title": "CodeErreur",
+    "type": "string"
+   },
+   "Comparaison": {
+    "additionalProperties": false,
+    "properties": {
+     "champ": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Champ",
+      "type": "string"
+     },
+     "gravite": {
+      "default": "bloquant",
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Message",
+      "type": "string"
+     },
+     "regle": {
+      "const": "comparaison",
+      "default": "comparaison",
+      "title": "Regle",
+      "type": "string"
+     }
+    },
+    "required": [
+     "champ"
+    ],
+    "title": "Comparaison",
+    "type": "object"
+   },
+   "Controle": {
+    "additionalProperties": false,
+    "properties": {
+     "champs": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Champs",
+      "type": "array"
+     },
+     "gravite": {
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     }
+    },
+    "required": [
+     "champs",
+     "gravite",
+     "message"
+    ],
+    "title": "Controle",
+    "type": "object"
+   },
+   "Correction": {
+    "additionalProperties": false,
+    "description": "Document corrigé par une personne. Il aide les documents de même présentation.",
+    "properties": {
+     "corrigee": {
+      "default": {},
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,49}$": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "title": "Corrigee",
+      "type": "object"
+     },
+     "jeu": {
+      "anyOf": [
+       {
+        "enum": [
+         "entrainement",
+         "test"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Jeu"
+     },
+     "lue": {
+      "default": {},
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,49}$": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ]
+       }
+      },
+      "title": "Lue",
+      "type": "object"
+     },
+     "pages": {
+      "items": {
+       "$ref": "#/components/schemas/Page"
+      },
+      "maxItems": 500,
+      "title": "Pages",
+      "type": "array"
+     },
+     "places": {
+      "patternProperties": {
+       "^[a-z][a-z0-9_]{0,49}$": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       }
+      },
+      "title": "Places",
+      "type": "object"
+     },
+     "type": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Type",
+      "type": "string"
+     },
+     "validee_le": {
+      "format": "date-time",
+      "title": "Validee Le",
+      "type": "string"
+     }
+    },
+    "required": [
+     "type",
+     "pages",
+     "places",
+     "validee_le"
+    ],
+    "title": "Correction",
+    "type": "object"
+   },
+   "Coupure": {
+    "properties": {
+     "page": {
+      "title": "Page",
+      "type": "integer"
+     },
+     "raison": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Raison"
+     }
+    },
+    "required": [
+     "page"
+    ],
+    "title": "Coupure",
+    "type": "object"
+   },
+   "Demande": {
+    "additionalProperties": false,
+    "properties": {
+     "cle": {
+      "pattern": "^[A-Za-z0-9_.:-]{1,100}$",
+      "title": "Cle",
+      "type": "string"
+     },
+     "lot": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Za-z0-9_.:-]{1,100}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lot"
+     },
+     "nom": {
+      "default": "",
+      "maxLength": 255,
+      "title": "Nom",
+      "type": "string"
+     },
+     "options": {
+      "$ref": "#/components/schemas/Options",
+      "default": {
+       "identifiants": [],
+       "images": true,
+       "manuscrit": true,
+       "memoire": true,
+       "sans_libelle": true,
+       "second_lecteur": "jamais"
+      }
+     },
+     "priorite": {
+      "default": 0,
+      "maximum": 9.0,
+      "minimum": 0.0,
+      "title": "Priorite",
+      "type": "integer"
+     },
+     "profil": {
+      "anyOf": [
+       {
+        "pattern": "^[a-z][a-z0-9_]{0,49}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Profil"
+     },
+     "taille": {
+      "anyOf": [
+       {
+        "exclusiveMinimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Taille"
+     },
+     "types": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/TypeAttendu-Input"
+      },
+      "maxItems": 200,
+      "title": "Types",
+      "type": "array"
+     }
+    },
+    "required": [
+     "cle"
+    ],
+    "title": "Demande",
+    "type": "object"
+   },
+   "Document": {
+    "additionalProperties": false,
+    "properties": {
+     "avertissements": {
+      "default": [],
+      "items": {
+       "type": "string"
+      },
+      "title": "Avertissements",
+      "type": "array"
+     },
+     "champs": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Champ"
+      },
+      "title": "Champs",
+      "type": "array"
+     },
+     "controles": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Controle"
+      },
+      "title": "Controles",
+      "type": "array"
+     },
+     "document": {
+      "title": "Document",
+      "type": "string"
+     },
+     "pages": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Page"
+      },
+      "title": "Pages",
+      "type": "array"
+     },
+     "type": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TypeReconnu"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "version_format": {
+      "const": 1,
+      "default": 1,
+      "title": "Version Format",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "document"
+    ],
+    "title": "Document",
+    "type": "object"
+   },
+   "Doublon": {
+    "additionalProperties": false,
+    "properties": {
+     "champ": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Champ",
+      "type": "string"
+     },
+     "gravite": {
+      "default": "bloquant",
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Message",
+      "type": "string"
+     },
+     "regle": {
+      "const": "doublon",
+      "default": "doublon",
+      "title": "Regle",
+      "type": "string"
+     }
+    },
+    "required": [
+     "champ"
+    ],
+    "title": "Doublon",
+    "type": "object"
+   },
+   "Doute": {
+    "properties": {
+     "champ": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Champ"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     }
+    },
+    "required": [
+     "message"
+    ],
+    "title": "Doute",
+    "type": "object"
+   },
+   "ErreurPage": {
+    "additionalProperties": false,
+    "properties": {
+     "code": {
+      "$ref": "#/components/schemas/CodeErreur"
+     },
+     "message": {
+      "title": "Message",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code",
+     "message"
+    ],
+    "title": "ErreurPage",
+    "type": "object"
+   },
+   "Etat": {
+    "enum": [
+     "attend_fichier",
+     "en_attente",
+     "en_cours",
+     "termine",
+     "echec",
+     "annule"
+    ],
+    "title": "Etat",
+    "type": "string"
+   },
+   "EtatService": {
+    "properties": {
+     "durees_ms": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "default": {},
+      "title": "Durees Ms",
+      "type": "object"
+     },
+     "echecs": {
+      "title": "Echecs",
+      "type": "integer"
+     },
+     "en_attente": {
+      "title": "En Attente",
+      "type": "integer"
+     },
+     "en_cours": {
+      "title": "En Cours",
+      "type": "integer"
+     },
+     "lecteurs_actifs": {
+      "title": "Lecteurs Actifs",
+      "type": "integer"
+     },
+     "machine": {
+      "$ref": "#/components/schemas/Machine"
+     },
+     "memoire_mo": {
+      "title": "Memoire Mo",
+      "type": "integer"
+     },
+     "plus_ancien_secondes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plus Ancien Secondes"
+     },
+     "termines": {
+      "title": "Termines",
+      "type": "integer"
+     },
+     "version_kalan": {
+      "title": "Version Kalan",
+      "type": "string"
+     }
+    },
+    "required": [
+     "version_kalan",
+     "en_attente",
+     "en_cours",
+     "termines",
+     "echecs",
+     "lecteurs_actifs",
+     "memoire_mo",
+     "machine"
+    ],
+    "title": "EtatService",
+    "type": "object"
+   },
+   "Forme": {
+    "additionalProperties": false,
+    "properties": {
+     "champ": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Champ",
+      "type": "string"
+     },
+     "gravite": {
+      "default": "bloquant",
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Message",
+      "type": "string"
+     },
+     "motif": {
+      "maxLength": 200,
+      "title": "Motif",
+      "type": "string"
+     },
+     "regle": {
+      "const": "forme",
+      "default": "forme",
+      "title": "Regle",
+      "type": "string"
+     }
+    },
+    "required": [
+     "champ",
+     "motif"
+    ],
+    "title": "Forme",
+    "type": "object"
+   },
+   "GenreChamp": {
+    "enum": [
+     "texte",
+     "numero",
+     "montant",
+     "date",
+     "liste",
+     "oui_non"
+    ],
+    "title": "GenreChamp",
+    "type": "string"
+   },
+   "Liste": {
+    "additionalProperties": false,
+    "properties": {
+     "champ": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Champ",
+      "type": "string"
+     },
+     "gravite": {
+      "default": "bloquant",
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Message",
+      "type": "string"
+     },
+     "regle": {
+      "const": "liste",
+      "default": "liste",
+      "title": "Regle",
+      "type": "string"
+     },
+     "valeurs": {
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Valeurs",
+      "type": "array"
+     }
+    },
+    "required": [
+     "champ",
+     "valeurs"
+    ],
+    "title": "Liste",
+    "type": "object"
+   },
+   "Lot": {
+    "properties": {
+     "lot": {
+      "title": "Lot",
+      "type": "string"
+     },
+     "traitements": {
+      "items": {
+       "$ref": "#/components/schemas/Traitement"
+      },
+      "title": "Traitements",
+      "type": "array"
+     }
+    },
+    "required": [
+     "lot",
+     "traitements"
+    ],
+    "title": "Lot",
+    "type": "object"
+   },
+   "Machine": {
+    "description": "Résumé pour le diagnostic. Aucun choix de moteur ne vient de la marque.",
+    "properties": {
+     "choix": {
+      "title": "Choix",
+      "type": "string"
+     },
+     "coeurs_par_lecteur": {
+      "title": "Coeurs Par Lecteur",
+      "type": "integer"
+     },
+     "lecteurs": {
+      "title": "Lecteurs",
+      "type": "integer"
+     },
+     "moteur": {
+      "title": "Moteur",
+      "type": "string"
+     },
+     "profil": {
+      "title": "Profil",
+      "type": "string"
+     }
+    },
+    "required": [
+     "profil",
+     "choix",
+     "moteur",
+     "lecteurs",
+     "coeurs_par_lecteur"
+    ],
+    "title": "Machine",
+    "type": "object"
+   },
+   "Modele": {
+    "properties": {
+     "empreinte": {
+      "title": "Empreinte",
+      "type": "string"
+     },
+     "nom": {
+      "title": "Nom",
+      "type": "string"
+     }
+    },
+    "required": [
+     "empreinte",
+     "nom"
+    ],
+    "title": "Modele",
+    "type": "object"
+   },
+   "Mot": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "manuscrit": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Manuscrit"
+     },
+     "position": {
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       }
+      ],
+      "title": "Position",
+      "type": "array"
+     },
+     "score": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score"
+     },
+     "texte": {
+      "title": "Texte",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "texte",
+     "position",
+     "score"
+    ],
+    "title": "Mot",
+    "type": "object"
+   },
+   "Options": {
+    "additionalProperties": false,
+    "properties": {
+     "identifiants": {
+      "default": [],
+      "items": {
+       "pattern": "^[a-z][a-z0-9_]{0,49}$",
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Identifiants",
+      "type": "array"
+     },
+     "images": {
+      "default": true,
+      "title": "Images",
+      "type": "boolean"
+     },
+     "manuscrit": {
+      "default": true,
+      "title": "Manuscrit",
+      "type": "boolean"
+     },
+     "memoire": {
+      "default": true,
+      "title": "Memoire",
+      "type": "boolean"
+     },
+     "modele": {
+      "anyOf": [
+       {
+        "pattern": "^[0-9a-f]{64}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Modele"
+     },
+     "sans_libelle": {
+      "default": true,
+      "title": "Sans Libelle",
+      "type": "boolean"
+     },
+     "second_lecteur": {
+      "default": "jamais",
+      "enum": [
+       "jamais",
+       "si_doute",
+       "toujours"
+      ],
+      "title": "Second Lecteur",
+      "type": "string"
+     },
+     "type_impose": {
+      "anyOf": [
+       {
+        "pattern": "^[a-z][a-z0-9_]{0,49}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Type Impose"
+     }
+    },
+    "title": "Options",
+    "type": "object"
+   },
+   "Page": {
+    "additionalProperties": false,
+    "properties": {
+     "erreur": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ErreurPage"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "hauteur": {
+      "title": "Hauteur",
+      "type": "number"
+     },
+     "langue": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Langue"
+     },
+     "largeur": {
+      "title": "Largeur",
+      "type": "number"
+     },
+     "modele": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Modele"
+     },
+     "mots": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Mot"
+      },
+      "title": "Mots",
+      "type": "array"
+     },
+     "numero": {
+      "title": "Numero",
+      "type": "integer"
+     },
+     "rotation": {
+      "default": 0.0,
+      "title": "Rotation",
+      "type": "number"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "enum": [
+         "texte",
+         "ocr"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source"
+     }
+    },
+    "required": [
+     "numero",
+     "largeur",
+     "hauteur"
+    ],
+    "title": "Page",
+    "type": "object"
+   },
+   "Plage": {
+    "additionalProperties": false,
+    "properties": {
+     "apres": {
+      "anyOf": [
+       {
+        "pattern": "^[a-z][a-z0-9_]{0,49}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Apres"
+     },
+     "champ": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Champ",
+      "type": "string"
+     },
+     "gravite": {
+      "default": "bloquant",
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "maxi": {
+      "default": "",
+      "title": "Maxi",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Message",
+      "type": "string"
+     },
+     "mini": {
+      "default": "",
+      "title": "Mini",
+      "type": "string"
+     },
+     "regle": {
+      "const": "plage",
+      "default": "plage",
+      "title": "Regle",
+      "type": "string"
+     }
+    },
+    "required": [
+     "champ"
+    ],
+    "title": "Plage",
+    "type": "object"
+   },
+   "Probleme": {
+    "description": "Erreur au format `application/problem+json`. Elle ne cite jamais le document.",
+    "properties": {
+     "code": {
+      "title": "Code",
+      "type": "string"
+     },
+     "correlation": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Correlation"
+     },
+     "reessayable": {
+      "default": false,
+      "title": "Reessayable",
+      "type": "boolean"
+     },
+     "status": {
+      "title": "Status",
+      "type": "integer"
+     },
+     "title": {
+      "title": "Title",
+      "type": "string"
+     }
+    },
+    "required": [
+     "status",
+     "code",
+     "title"
+    ],
+    "title": "Probleme",
+    "type": "object"
+   },
+   "Profil-Input": {
+    "additionalProperties": false,
+    "description": "Types enregistrés une fois, pour ne pas les renvoyer avec chaque document.",
+    "properties": {
+     "types": {
+      "items": {
+       "$ref": "#/components/schemas/TypeAttendu-Input"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Types",
+      "type": "array"
+     }
+    },
+    "required": [
+     "types"
+    ],
+    "title": "Profil",
+    "type": "object"
+   },
+   "Profil-Output": {
+    "additionalProperties": false,
+    "description": "Types enregistrés une fois, pour ne pas les renvoyer avec chaque document.",
+    "properties": {
+     "types": {
+      "items": {
+       "$ref": "#/components/schemas/TypeAttendu-Output"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Types",
+      "type": "array"
+     }
+    },
+    "required": [
+     "types"
+    ],
+    "title": "Profil",
+    "type": "object"
+   },
+   "Resultat": {
+    "properties": {
+     "coupures": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Coupure"
+      },
+      "title": "Coupures",
+      "type": "array"
+     },
+     "document": {
+      "$ref": "#/components/schemas/Document"
+     },
+     "doutes": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Doute"
+      },
+      "title": "Doutes",
+      "type": "array"
+     },
+     "durees_ms": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "default": {},
+      "title": "Durees Ms",
+      "type": "object"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "version_api": {
+      "default": "1.0",
+      "title": "Version Api",
+      "type": "string"
+     },
+     "version_kalan": {
+      "title": "Version Kalan",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "version_kalan",
+     "document"
+    ],
+    "title": "Resultat",
+    "type": "object"
+   },
+   "Script": {
+    "additionalProperties": false,
+    "properties": {
+     "champ": {
+      "anyOf": [
+       {
+        "pattern": "^[a-z][a-z0-9_]{0,49}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Champ"
+     },
+     "code": {
+      "maxLength": 20000,
+      "title": "Code",
+      "type": "string"
+     },
+     "gravite": {
+      "default": "bloquant",
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Message",
+      "type": "string"
+     },
+     "modifiables": {
+      "default": [],
+      "items": {
+       "pattern": "^[a-z][a-z0-9_]{0,49}$",
+       "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Modifiables",
+      "type": "array"
+     },
+     "nom": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Nom",
+      "type": "string"
+     },
+     "regle": {
+      "const": "script",
+      "default": "script",
+      "title": "Regle",
+      "type": "string"
+     }
+    },
+    "required": [
+     "nom",
+     "code"
+    ],
+    "title": "Script",
+    "type": "object"
+   },
+   "Traitement": {
+    "properties": {
+     "cree_le": {
+      "format": "date-time",
+      "title": "Cree Le",
+      "type": "string"
+     },
+     "erreur": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Probleme"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "essai": {
+      "default": 0,
+      "title": "Essai",
+      "type": "integer"
+     },
+     "etape": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Etape"
+     },
+     "etat": {
+      "$ref": "#/components/schemas/Etat"
+     },
+     "expire_le": {
+      "anyOf": [
+       {
+        "format": "date-time",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expire Le"
+     },
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "lot": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Lot"
+     },
+     "pages": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pages"
+     },
+     "pages_lues": {
+      "default": 0,
+      "title": "Pages Lues",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "id",
+     "etat",
+     "cree_le"
+    ],
+    "title": "Traitement",
+    "type": "object"
+   },
+   "TypeAttendu-Input": {
+    "additionalProperties": false,
+    "properties": {
+     "champs": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ChampAttendu"
+      },
+      "maxItems": 200,
+      "title": "Champs",
+      "type": "array"
+     },
+     "code": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Code",
+      "type": "string"
+     },
+     "controles": {
+      "default": [],
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "calcul": "#/components/schemas/Calcul-Input",
+         "comparaison": "#/components/schemas/Comparaison",
+         "doublon": "#/components/schemas/Doublon",
+         "forme": "#/components/schemas/Forme",
+         "liste": "#/components/schemas/Liste",
+         "plage": "#/components/schemas/Plage",
+         "script": "#/components/schemas/Script"
+        },
+        "propertyName": "regle"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/Forme"
+        },
+        {
+         "$ref": "#/components/schemas/Plage"
+        },
+        {
+         "$ref": "#/components/schemas/Liste"
+        },
+        {
+         "$ref": "#/components/schemas/Calcul-Input"
+        },
+        {
+         "$ref": "#/components/schemas/Comparaison"
+        },
+        {
+         "$ref": "#/components/schemas/Doublon"
+        },
+        {
+         "$ref": "#/components/schemas/Script"
+        }
+       ]
+      },
+      "maxItems": 100,
+      "title": "Controles",
+      "type": "array"
+     },
+     "mots": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Mots",
+      "type": "array"
+     },
+     "nom": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Nom",
+      "type": "string"
+     },
+     "seuil": {
+      "default": 0.9,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Seuil",
+      "type": "number"
+     },
+     "titres": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Titres",
+      "type": "array"
+     },
+     "toujours_verifier": {
+      "default": false,
+      "title": "Toujours Verifier",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "code",
+     "nom"
+    ],
+    "title": "TypeAttendu",
+    "type": "object"
+   },
+   "TypeAttendu-Output": {
+    "additionalProperties": false,
+    "properties": {
+     "champs": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ChampAttendu"
+      },
+      "maxItems": 200,
+      "title": "Champs",
+      "type": "array"
+     },
+     "code": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Code",
+      "type": "string"
+     },
+     "controles": {
+      "default": [],
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "calcul": "#/components/schemas/Calcul-Output",
+         "comparaison": "#/components/schemas/Comparaison",
+         "doublon": "#/components/schemas/Doublon",
+         "forme": "#/components/schemas/Forme",
+         "liste": "#/components/schemas/Liste",
+         "plage": "#/components/schemas/Plage",
+         "script": "#/components/schemas/Script"
+        },
+        "propertyName": "regle"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/Forme"
+        },
+        {
+         "$ref": "#/components/schemas/Plage"
+        },
+        {
+         "$ref": "#/components/schemas/Liste"
+        },
+        {
+         "$ref": "#/components/schemas/Calcul-Output"
+        },
+        {
+         "$ref": "#/components/schemas/Comparaison"
+        },
+        {
+         "$ref": "#/components/schemas/Doublon"
+        },
+        {
+         "$ref": "#/components/schemas/Script"
+        }
+       ]
+      },
+      "maxItems": 100,
+      "title": "Controles",
+      "type": "array"
+     },
+     "mots": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 100,
+      "title": "Mots",
+      "type": "array"
+     },
+     "nom": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Nom",
+      "type": "string"
+     },
+     "seuil": {
+      "default": 0.9,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Seuil",
+      "type": "number"
+     },
+     "titres": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Titres",
+      "type": "array"
+     },
+     "toujours_verifier": {
+      "default": false,
+      "title": "Toujours Verifier",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "code",
+     "nom"
+    ],
+    "title": "TypeAttendu",
+    "type": "object"
+   },
+   "TypeReconnu": {
+    "additionalProperties": false,
+    "properties": {
+     "modele": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Modele"
+     },
+     "raison": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Raison"
+     },
+     "score": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Score",
+      "type": "number"
+     },
+     "valeur": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valeur"
+     }
+    },
+    "required": [
+     "valeur",
+     "score"
+    ],
+    "title": "TypeReconnu",
+    "type": "object"
+   }
+  },
+  "securitySchemes": {
+   "HTTPBearer": {
+    "description": "Clé créée par « kalan cle creer »",
+    "scheme": "bearer",
+    "type": "http"
+   }
+  }
+ },
+ "info": {
+  "title": "Kalan Engine",
+  "version": "1.0"
+ },
+ "openapi": "3.1.0",
+ "paths": {
+  "/v1/capacites": {
+   "get": {
+    "operationId": "capacites_v1_capacites_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Capacites"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Capacites"
+   }
+  },
+  "/v1/corrections/{id}": {
+   "delete": {
+    "operationId": "retirer_correction_v1_corrections__id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Retirer Correction"
+   },
+   "put": {
+    "operationId": "ranger_correction_v1_corrections__id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Correction"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Ranger Correction"
+   }
+  },
+  "/v1/etat": {
+   "get": {
+    "operationId": "etat_v1_etat_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/EtatService"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Etat"
+   }
+  },
+  "/v1/lots/{lot}": {
+   "get": {
+    "operationId": "lire_lot_v1_lots__lot__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "lot",
+      "required": true,
+      "schema": {
+       "title": "Lot",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Lot"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Lire Lot"
+   }
+  },
+  "/v1/lots/{lot}/annulation": {
+   "post": {
+    "operationId": "annuler_lot_v1_lots__lot__annulation_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "lot",
+      "required": true,
+      "schema": {
+       "title": "Lot",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Lot"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Annuler Lot"
+   }
+  },
+  "/v1/modeles": {
+   "get": {
+    "operationId": "lister_modeles_v1_modeles_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/Modele"
+         },
+         "title": "Response Lister Modeles V1 Modeles Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Lister Modeles"
+   }
+  },
+  "/v1/profils/{code}": {
+   "delete": {
+    "operationId": "retirer_profil_v1_profils__code__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "code",
+      "required": true,
+      "schema": {
+       "title": "Code",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Retirer Profil"
+   },
+   "get": {
+    "operationId": "lire_profil_v1_profils__code__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "code",
+      "required": true,
+      "schema": {
+       "title": "Code",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Profil-Output"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Lire Profil"
+   },
+   "put": {
+    "operationId": "ranger_profil_v1_profils__code__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "code",
+      "required": true,
+      "schema": {
+       "title": "Code",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Profil-Input"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Ranger Profil"
+   }
+  },
+  "/v1/sante": {
+   "get": {
+    "operationId": "sante_v1_sante_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "string"
+         },
+         "title": "Response Sante V1 Sante Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "summary": "Sante"
+   }
+  },
+  "/v1/traitements": {
+   "post": {
+    "operationId": "declarer_v1_traitements_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Demande"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Traitement"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Declarer"
+   }
+  },
+  "/v1/traitements/{id}": {
+   "delete": {
+    "operationId": "effacer_v1_traitements__id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Effacer"
+   },
+   "get": {
+    "description": "`attendre` : répond dès que l'état change, ou après ce nombre de secondes.",
+    "operationId": "suivre_v1_traitements__id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "title": "Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "attendre",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "maximum": 60,
+       "minimum": 0,
+       "title": "Attendre",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Traitement"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Suivre"
+   }
+  },
+  "/v1/traitements/{id}/annulation": {
+   "post": {
+    "operationId": "annuler_v1_traitements__id__annulation_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "title": "Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Traitement"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Annuler"
+   }
+  },
+  "/v1/traitements/{id}/fichier": {
+   "put": {
+    "operationId": "envoyer_v1_traitements__id__fichier_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "title": "Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "header",
+      "name": "content-digest",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Content-Digest"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/octet-stream": {
+       "schema": {
+        "format": "binary",
+        "type": "string"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Traitement"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Envoyer"
+   }
+  },
+  "/v1/traitements/{id}/pages/{numero}/image": {
+   "get": {
+    "operationId": "image_v1_traitements__id__pages__numero__image_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "title": "Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "numero",
+      "required": true,
+      "schema": {
+       "title": "Numero",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "image/jpeg": {}
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Image"
+   }
+  },
+  "/v1/traitements/{id}/resultat": {
+   "get": {
+    "operationId": "resultat_v1_traitements__id__resultat_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "title": "Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Par exemple 1-50",
+      "in": "query",
+      "name": "pages",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Par exemple 1-50",
+       "title": "Pages"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Resultat"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "default": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Probleme"
+        }
+       }
+      },
+      "description": "Default Response"
+     }
+    },
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "summary": "Resultat"
+   }
+  }
+ }
+}
