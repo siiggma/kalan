@@ -5,9 +5,13 @@ from pathlib import Path
 import fabrique
 import pytest
 from PIL import Image
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen.canvas import Canvas
 
 from kalan import CodeErreur, Kalan, profils
 from kalan.modeles import Page
+from kalan.ocr.ppocr import PpOcr
 
 ATTENDUS = [mot for ligne in fabrique.LIGNES for mot in ligne.split()]
 
@@ -136,3 +140,37 @@ def test_pages_en_parallele_dans_l_ordre(tmp_path: Path, monkeypatch: pytest.Mon
     assert moteur.profil.pages_en_parallele == 2
     document = moteur.lire(chemin)
     assert [p.mots[-1].texte for p in document.pages] == ["1", "2", "3", "4", "5"]
+
+
+def test_un_scan_deja_lu_par_un_autre_logiciel_est_relu(moteur: Kalan, tmp_path: Path) -> None:
+    """Le texte invisible posé sur l'image peut être faux : l'image fait foi."""
+    toile = Canvas(str(tmp_path / "a.pdf"), pagesize=A4)
+    toile.drawImage(ImageReader(fabrique.scan()), 0, 0, *A4)
+    texte = toile.beginText(72, 700)
+    texte.setTextRenderMode(3)
+    for _ in range(12):
+        texte.textLine("Texte mal lu par un autre logiciel 00L19S")
+    toile.drawText(texte)
+    toile.save()
+    lue = moteur.lire(tmp_path / "a.pdf").pages[0]
+    assert lue.source == "ocr"
+    assert _part_exacte(lue) > 0.9
+    assert "00L19S" not in " ".join(m.texte for m in lue.mots)
+
+
+def test_une_ligne_n_est_jamais_retournee_seule(
+    moteur: Kalan, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Le sens est voté par toute la page. Ligne par ligne, « 551700 » devenait « 00L19S »."""
+    demandes = []
+    appeler = PpOcr._appeler
+
+    def noter(self: PpOcr, image: object, **options: bool) -> object:
+        demandes.append(options)
+        return appeler(self, image, **options)
+
+    monkeypatch.setattr(PpOcr, "_appeler", noter)
+    _page(moteur, fabrique.scan(), tmp_path)
+    lectures = [d for d in demandes if d.get("use_rec")]
+    assert lectures
+    assert not any(d["use_cls"] for d in lectures)

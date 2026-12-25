@@ -11,7 +11,7 @@ from typing import Protocol
 
 from kalan.controle import doutes
 from kalan.controle.regles import prouves as calcules
-from kalan.extraction import calcul, cles, dates, memoire
+from kalan.extraction import calcul, cles, dates, memoire, mentions
 from kalan.extraction.conversion import convertir
 from kalan.extraction.libre import DESACCORD as LIBELLE_CONTESTE
 from kalan.extraction.libre import PROPOSE as SANS_LIBELLE
@@ -32,7 +32,7 @@ _GENRES = {
     GenreChamp.MONTANT,
     GenreChamp.LISTE,
 }
-_PREUVES = (calcul.NOM, cles.NOM, memoire.NOM)
+_PREUVES = (calcul.NOM, cles.NOM, memoire.NOM, mentions.NOM)
 _LEVES = (None, PLUSIEURS, SANS_LIBELLE, LIBELLE_CONTESTE)
 """Doutes sur l'endroit de la valeur. Un second avis les lève."""
 _ACCORD, _DOUTE = 0.97, 0.5

@@ -15,7 +15,7 @@ from kalan.controle import doutes, script
 from kalan.controle.regles import Contexte, controler, prouves
 from kalan.erreurs import CodeErreur
 from kalan.evaluation import Reponse, evaluer
-from kalan.extraction.regles import isoler
+from kalan.extraction.regles import ESPACE_PERDUE, isoler
 from kalan.modeles import Document, ErreurPage, Mot, Page
 from kalan.types import Script, TypeAttendu
 from kalan.valeurs import GenreChamp
@@ -499,3 +499,47 @@ def test_l_identifiant_du_client_n_est_pas_son_nom(ligne: str, attendu: str | No
         # Un champ qui demande cet identifiant le reçoit.
         nom = "Identifiant, code ou n° client"
         assert seul("texte", ligne, libelles=["Client"], nom=nom)[0]
+
+
+def lues(*lignes: str) -> dict[str, str | None]:
+    return {c.cle: c.valeur for c in lire(page("FACTURE", *lignes)).champs}
+
+
+def test_le_signe_et_la_precision_du_libelle_sont_passes() -> None:
+    lus = lues("Facture N° :        F-12", "Total TTC (FCFA)        1 180 006")
+    assert (lus["numero"], lus["ttc"]) == ("F-12", "1180006")
+
+
+def test_un_libelle_exact_passe_avant_un_libelle_mal_lu() -> None:
+    attendu = TypeAttendu.model_validate(
+        {
+            "code": "facture",
+            "nom": "F",
+            "titres": ["Facture"],
+            "champs": [champ("client", "texte", "Client", "Doit")],
+        }
+    )
+    (lu,) = lire(page("FACTURE", "Doit : Société Essai", "Ciment gris"), types=[attendu]).champs
+    assert lu.valeur == "Société Essai"
+
+
+@pytest.mark.parametrize(
+    "ligne", ["Le client", "Remis au client", "Client          Facture suivie par :"]
+)
+def test_une_signature_ou_une_phrase_n_annonce_pas_une_valeur(ligne: str) -> None:
+    assert lues(ligne)["client"] is None
+    assert lues("Le client", "Zz")["client"] is None
+
+
+def test_le_nom_sous_son_titre_est_sur() -> None:
+    (lu,) = [
+        c for c in lire(page("FACTURE", "Client", "Société Essai")).champs if c.cle == "client"
+    ]
+    assert (lu.valeur, lu.raison) == ("Société Essai", None)
+    assert (lu.score or 0) >= 0.9
+
+
+@pytest.mark.parametrize("montant", ["1180 006", "1 180006"])
+def test_un_montant_mal_espace_est_lu_en_entier(montant: str) -> None:
+    (ttc,) = [c for c in lire(page("FACTURE", f"Total TTC {montant}")).champs if c.cle == "ttc"]
+    assert (ttc.valeur, ttc.raison) == ("1180006", ESPACE_PERDUE)

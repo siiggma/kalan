@@ -16,14 +16,14 @@ from dataclasses import dataclass
 from kalan import analyse
 from kalan.appris import ModeleAppris
 from kalan.controle.regles import Contexte, prouves
-from kalan.extraction import calcul, cles, libre, memoire, tableau
+from kalan.extraction import calcul, cles, libre, memoire, mentions, tableau
 from kalan.extraction.libre import LecteurLibre
 from kalan.extraction.memoire import Exemple
 from kalan.modeles import Document
 from kalan.types import TypeAttendu
 
 _technique = logging.getLogger(__name__)
-_PREUVES = (calcul.NOM, cles.NOM, memoire.NOM)
+_PREUVES = (calcul.NOM, cles.NOM, memoire.NOM, mentions.NOM)
 
 
 @dataclass(frozen=True)
@@ -76,6 +76,7 @@ def extraire(
     lu = memoire.completer(lu, attendu, aides.exemples(attendu.code))
     lu = calcul.completer(lu, attendu)
     lu = cles.completer(lu, attendu)
+    lu = mentions.completer(lu, attendu)
     return _avec_libre(lu, attendu, aides.libre) if aides.libre else lu
 
 

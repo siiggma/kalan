@@ -98,3 +98,12 @@ def test_une_somme_qui_ne_tombe_pas_juste_n_est_pas_prise(lignes: tuple[str, ...
     lus = deux_taux(*lignes)
     assert lus["tva"].valeur != "50.00"
     assert lus["tva"].raison is not None
+
+
+def test_la_base_n_est_pas_la_taxe() -> None:
+    """« TVA 20 % sur 200,00 » : la taxe est le dernier montant, même après une autre colonne."""
+    lus = deux_taux(
+        "Mode : virement                    TVA 20 % sur 200,00      40,00",
+        "TVA 10 % sur 100   10,00",
+    )
+    assert (lus["tva"].valeur, lus["tva"].raison) == ("50.00", None)

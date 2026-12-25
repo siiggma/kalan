@@ -19,6 +19,8 @@ from kalan.types import ChampAttendu, TypeAttendu
 from kalan.valeurs import GenreChamp
 
 _A_DROITE, _EN_DESSOUS = 0.95, 0.85
+_TITRE = 0.92
+"""En dessous d'un libellé seul dans sa case, comme « Facturé à », et aligné avec lui."""
 _AILLEURS = 0.95
 """À gauche ou au-dessus : la personne a réglé cette place elle-même."""
 _DANS_LA_ZONE = 0.85
@@ -32,7 +34,9 @@ MOTIFS = {
     GenreChamp.NUMERO: r"[^\W_](?:[\w/.\-]*[^\W_])?",
     # Un taux comme « 18 % » n'est pas un montant, ni le jour d'une date comme « 24/12/2026 ».
     GenreChamp.MONTANT: r"(?<![\w.,/])[+-]?"
-    r"(?:\d{1,3}(?:[ .,\u202f\u00a0']\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,3})?)"
+    # « 1187 700 » ou « 10 442740 » : l'OCR a perdu une espace. Le nombre est pris en entier.
+    r"(?:(?=[ \d]*\d{4})\d{1,6}(?:[ \u202f\u00a0]\d{3,6})+(?:[.,]\d{1,2})?(?!\d| \d)"
+    r"|\d{1,3}(?:[ .,\u202f\u00a0']\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,3})?)"
     r"(?![\w/]|[.,]\d| ?%)",
     GenreChamp.OUI_NON: r"(?<!\w)(?:oui|non|yes|no)(?!\w)",
 }
@@ -46,7 +50,12 @@ _AUTRES_DATES = {
 }
 _IDENTIFIANTS = {*"identifiant id numero no n code reference ref matricule".split()}
 _MOTS_AVANT = 3
-_LIAISON = re.compile(r"(?:[\s:=.–—_*]|-(?!\d))*")
+# « N° : » et « Total TTC (FCFA) » : le signe et la précision ne font pas partie de la valeur.
+_LIAISON = re.compile(r"(?:[\s:=.–—_*°º]|-(?!\d)|\([^()\d\t]*\))*")
+_ESPACE_PERDUE = re.compile(r"\d{4}.*[ \u202f\u00a0]\d|\d[ \u202f\u00a0].*\d{4}")
+ESPACE_PERDUE = "Une espace manque dans ce montant, à confirmer"
+_ARTICLES = {*"au aux du des de le la les sur par selon".split()}
+"""« Le fournisseur » annonce une signature, et « conforme au bon de commande » est une phrase."""
 
 
 @dataclass(frozen=True)
@@ -68,6 +77,7 @@ class _Candidat:
     rang: int
     raison: str | None = None
     libelle: Sequence[Mot] = ()
+    exact: bool = True
 
 
 class ExtracteurRegles:
@@ -133,7 +143,7 @@ def _chercher(
                 continue
             if candidat := _lire_valeur(page, contenu, libelle, libelles, champ):
                 mots = contenu[libelle.ligne].mots(libelle.debut, libelle.fin)
-                trouves[champ.cle].append(replace(candidat, libelle=mots))
+                trouves[champ.cle].append(replace(candidat, libelle=mots, exact=libelle.exact))
     for champ in attendu.champs:
         if champ.zone and not champ.manuscrit and champ.cle not in vus:
             for page, contenu in lues:
@@ -143,6 +153,9 @@ def _chercher(
 
 
 def _meilleur(candidats: Sequence[_Candidat]) -> tuple[list[_Candidat], _Candidat]:
+    # « Ciment » ressemble à « Client » : un libellé exact passe avant un libellé mal lu.
+    exacts = [c for c in candidats if c.exact and c.valeur is not None]
+    candidats = exacts or candidats
     rang = min(c.rang for c in candidats)
     retenus = [c for c in candidats if c.rang == rang]
     return retenus, max(retenus, key=lambda c: (c.valeur is not None, c.score))
@@ -206,12 +219,14 @@ def _lire_valeur(
         if trouve or champ.cote == "droite":
             return trouve
     suite = contenu[libelle.ligne].simple[libelle.fin :].split("\t")[0]
-    if _autre_date(champ, suite):
+    if _autre_date(champ, suite) or _dans_une_phrase(champ, contenu, libelle):
         return None
     voisine = _ligne_voisine(page, contenu, libelle, libelles, champ, champ.cote == "dessus")
     if voisine is None:
         return None
     score = _AILLEURS if champ.cote == "dessus" else _EN_DESSOUS
+    if champ.cote != "dessus" and _est_un_titre(champ, contenu, libelle, voisine):
+        score = _TITRE
     return _valeur(
         voisine,
         0,
@@ -368,6 +383,30 @@ def _faux_nom(champ: ChampAttendu, contenu: Sequence[Ligne], libelle: Libelle) -
     return bool(mots & _IDENTIFIANTS - _mots_connus(champ))
 
 
+def _dans_une_phrase(champ: ChampAttendu, contenu: Sequence[Ligne], libelle: Libelle) -> bool:
+    """La ligne du dessous n'est pas la valeur d'un libellé pris dans une phrase."""
+    if champ.genre not in (GenreChamp.TEXTE, GenreChamp.NUMERO):
+        return False
+    avant = contenu[libelle.ligne].simple[: libelle.debut].rpartition("\t")[2]
+    return bool(_ARTICLES & set(re.findall(r"[^\W_]+", avant)[-1:]))
+
+
+def _est_un_titre(
+    champ: ChampAttendu, contenu: Sequence[Ligne], libelle: Libelle, voisine: Ligne
+) -> bool:
+    if champ.genre is not GenreChamp.TEXTE:
+        # Sous « Montant HT », le titre d'une colonne, il y a le montant d'une seule ligne.
+        return False
+    ligne = contenu[libelle.ligne]
+    avant = ligne.simple[: libelle.debut].rpartition("\t")[2]
+    apres = ligne.simple[libelle.fin :].partition("\t")[0]
+    if not libelle.exact or avant.strip() or apres.strip(" :"):
+        return False
+    titre, valeur = ligne.mots(libelle.debut, libelle.fin)[0], voisine.mots(0, len(voisine.texte))
+    hauteur = titre.position[3] - titre.position[1]
+    return bool(valeur) and abs(valeur[0].position[0] - titre.position[0]) <= hauteur
+
+
 def est_un_identifiant(champ: ChampAttendu, avant: str) -> bool:
     """Vrai si le texte placé juste avant la valeur annonce un identifiant, pas un nom.
 
@@ -405,6 +444,8 @@ def _candidat(
     mots = ligne.mots(*place)
     score = min([regle, *(m.score for m in mots if m.score is not None)])
     valeur, raison = convertir(champ, texte, langue)
+    if champ.genre is GenreChamp.MONTANT and _ESPACE_PERDUE.search(texte):
+        raison = raison or ESPACE_PERDUE
     if valeur is None:
         return _Candidat(texte, None, mots, 0, rang, raison)
     return _Candidat(texte, valeur, mots, min(score, _DOUTE) if raison else score, rang, raison)
@@ -452,6 +493,9 @@ def _reperer(ligne: Ligne, debut: int, fin: int, champ: ChampAttendu) -> tuple[i
             return debut, fin
     if champ.genre is GenreChamp.TEXTE:
         texte = ligne.texte[debut:fin].rstrip(" ;,|")
+        if texte.endswith(":"):
+            # « Facturé à        Facture N° : » : c'est le libellé d'une autre case.
+            return None
         return (debut, debut + len(texte)) if texte else None
     for trouve in re.compile(MOTIFS[champ.genre]).finditer(ligne.texte, debut, fin):
         # Un numéro contient au moins un chiffre : « client » n'en est pas un.

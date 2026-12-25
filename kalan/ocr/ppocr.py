@@ -112,7 +112,9 @@ class PpOcr:
         return [mot for ligne in _ordonner(lignes) for mot in ligne]
 
     def _lignes(self, image: Image) -> list[list[MotLu]]:
-        resultat = self._appeler(image, use_det=True, use_cls=True, use_rec=True)
+        # Un vote de toutes les lignes a déjà mis la page dans le bon sens. Seule, une ligne trompe
+        # le modèle : « 551700 » écrit à la main devenait « 00L19S », lu à l'envers.
+        resultat = self._appeler(image, use_det=True, use_cls=False, use_rec=True)
         if getattr(resultat, "txts", None) is None:
             return []
         lignes = []

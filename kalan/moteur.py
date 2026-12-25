@@ -127,15 +127,11 @@ class Kalan:
         with ThreadPoolExecutor(largeur) as fils:
             # Les pages sont préparées par petits groupes, pour borner la mémoire.
             for groupe in batched(sources, largeur):
-                for source, lue in zip(groupe, fils.map(self._lire_page, groupe), strict=True):
+                for lue in fils.map(self._lire_page, groupe):
                     page, image = lue
                     pages.append(page)
                     if voir and image is not None:
                         voir(page.numero, _apercu(image))
-                    if source.texte_invisible:
-                        avertissements.append(
-                            f"Page {page.numero} : le texte vient d'un OCR fait avant Kalan"
-                        )
                     if avancer:
                         avancer(len(pages))
         return pages

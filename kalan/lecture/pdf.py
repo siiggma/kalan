@@ -40,7 +40,6 @@ class PageSource:
     hauteur: float
     mots: list[MotTexte] | None = None
     image: Image | None = None
-    texte_invisible: bool = False
     images: tuple[Boite, ...] = ()
     """Images posées dans une page de texte : un logo ou un tampon peut contenir du texte."""
     erreur: str | None = None
@@ -73,12 +72,13 @@ def _lire_page(pdf: Any, index: int, limites: Limites, montrer: bool) -> PageSou
         with closing(pdf[index]) as page:
             largeur, hauteur = page.get_size()
             mots = _mots(page)
-            if _texte_suffisant(page, mots):
-                invisible = _invisible(page)
-                # Sous un texte invisible, l'image est un scan qu'un autre OCR a déjà lu.
-                boites = () if invisible else _images_a_lire(page)
+            # Sous un texte invisible, l'image est un scan qu'un autre OCR a déjà lu, bien ou mal.
+            # Kalan le relit : il redresse la page, et connaît alors le score de chaque mot.
+            relu = _invisible(page) and _part_image(page) >= _IMAGE_DOMINANTE
+            if not relu and _texte_suffisant(page, mots):
+                boites = _images_a_lire(page)
                 image = _image(page, limites) if montrer or boites else None
-                return PageSource(numero, largeur, hauteur, mots, image, invisible, boites)
+                return PageSource(numero, largeur, hauteur, mots, image, boites)
             return PageSource(numero, largeur, hauteur, image=_image(page, limites))
     except pdfium.PdfiumError:
         return PageSource(numero, 0.0, 0.0, erreur="Page abîmée dans le PDF")

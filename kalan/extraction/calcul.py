@@ -22,7 +22,7 @@ _MAXIMUM = 400
 # « 10 » est une quantité ou une date, pas un total : il faut des centimes ou des milliers.
 _ECRITURE = re.compile(r"[.,]\d{2}$|\d[ .,\u202f\u00a0']\d{3}")
 _LIGNE_DE_TAXE = re.compile(
-    r"(?:total |montant )?t\.?v\.?a\.?\s*(?:a |de )?\s*\(?(\d{1,2}(?:[.,]\d{1,2})?)\s*%\)?"
+    r"(?:^|\t)(?:total |montant )?t\.?v\.?a\.?\s*(?:a |de )?\s*\(?(\d{1,2}(?:[.,]\d{1,2})?)\s*%\)?"
 )
 
 _Trio = tuple[Decimal, Decimal, Decimal]
@@ -49,7 +49,7 @@ def completer(document: Document, attendu: TypeAttendu) -> Document:
 def _plusieurs_taux(
     pages: Sequence[Page], attendu: TypeAttendu, regle: Calcul, champs: Mapping[str, Champ]
 ) -> dict[str, Champ]:
-    """« TVA 20 % » et « TVA 10 % » sur deux lignes : leur somme doit relier le HT au TTC."""
+    """« TVA 20 % sur 500,00 » : la base n'est pas la taxe. La somme des taxes relie HT et TTC."""
     if any(d and d.genre is not GenreChamp.MONTANT for d in map(attendu.champ, _cles(regle))):
         return {}
     base, taxe = (champs.get(c) for c in regle.plus)
@@ -58,7 +58,7 @@ def _plusieurs_taux(
         return {}
     lues = _taxes(pages, regle.taux)
     voulue = Decimal(total.valeur) - Decimal(base.valeur)
-    if len(lues) < 2 or demande.manuscrit or voulue != sum(m for m, _ in lues):
+    if not lues or demande.manuscrit or voulue != sum(m for m, _ in lues):
         return {}
     mots = [mot for _, porteurs in lues for mot in porteurs]
     somme = _choisir(taxe.model_copy(update={"valeur": None}), voulue, mots, demande.seuil)
@@ -75,7 +75,7 @@ def _taxes(pages: Sequence[Page], taux: Sequence[Decimal]) -> list[tuple[Decimal
     lues = []
     for page in pages:
         for ligne in lignes(page):
-            entete = _LIGNE_DE_TAXE.match(ligne.simple)
+            entete = _LIGNE_DE_TAXE.search(ligne.simple)
             if entete is None or Decimal(entete[1].replace(",", ".")) not in taux:
                 continue
             montants = _montants_de(ligne, entete.end())
