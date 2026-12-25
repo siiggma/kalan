@@ -25,7 +25,7 @@ class ModeleAppris(Protocol):
     def extracteur(self) -> Extracteur: ...
 
 
-def charger(dossier: Path) -> ModeleAppris:
+def charger(dossier: Path, fils: int = 0) -> ModeleAppris:
     from kalan.appris.modele import ModeleOnnx
 
-    return ModeleOnnx(dossier)
+    return ModeleOnnx(dossier, fils)

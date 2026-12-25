@@ -35,12 +35,14 @@ class _Lecture:
 
 
 class ModeleOnnx:
-    def __init__(self, dossier: Path) -> None:
+    def __init__(self, dossier: Path, fils: int = 0) -> None:
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = fils
         try:
             self.carte = Carte.model_validate_json((dossier / CARTE).read_text(encoding="utf-8"))
             self._mots = Tokenizer.from_str((dossier / MOTS).read_text(encoding="utf-8"))
             self._session = onnxruntime.InferenceSession(
-                (dossier / MODELE).read_bytes(), providers=["CPUExecutionProvider"]
+                (dossier / MODELE).read_bytes(), options, providers=["CPUExecutionProvider"]
             )
         except (OSError, ValidationError, json.JSONDecodeError) as erreur:
             raise ModeleIllisible(type(erreur).__name__) from None

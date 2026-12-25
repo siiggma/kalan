@@ -4,27 +4,37 @@ build-backend = "hatchling.build"
 
 [project]
 name = "kalan"
-version = "0.1.0"
+version = "0.2.0"
 description = "Moteur de lecture de documents de Colibri Document"
 readme = "README.md"
 requires-python = ">=3.12"
+# Le contrat et le client : de quoi appeler le service et contrôler une valeur.
 dependencies = [
+    "mini-racer==0.14.1",
+    "pydantic==2.14.4",
+    "regex==2026.9.29",
+]
+
+[project.optional-dependencies]
+moteur = [
     "numpy==2.5.5",
     "onnxruntime==1.32.0",
     "opencv-python-headless==5.1.0.95",
     "openvino==2026.5.1",
     "pillow==13.0.0",
     "psutil==7.2.2",
-    "pydantic==2.14.4",
     "pypdfium2==5.16.0",
-    "mini-racer==0.14.1",
     "rapidocr==3.10.1",
-    "regex==2026.9.29",
     "tokenizers==0.23.3",
 ]
-
-[project.optional-dependencies]
-entrainement = ["onnx==1.24.0", "onnxscript==0.7.2", "torch==2.16.0", "transformers==5.27.1"]
+service = ["kalan[moteur]", "cryptography==51.0.1", "fastapi==0.168.4", "uvicorn==0.58.0"]
+entrainement = [
+    "kalan[moteur]",
+    "onnx==1.24.0",
+    "onnxscript==0.7.2",
+    "torch==2.16.0",
+    "transformers==5.27.1",
+]
 
 [project.scripts]
 kalan = "kalan.commandes:principal"

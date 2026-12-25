@@ -1,6 +1,7 @@
 """Point d'entrée unique de Kalan."""
 
 import hashlib
+import logging
 import queue
 import tempfile
 from collections.abc import Callable, Generator, Iterator, Sequence
@@ -26,6 +27,7 @@ from kalan.ocr import Boite, Image, MoteurOcr, recouvre
 from kalan.ocr.ppocr import PpOcr
 from kalan.types import TypeAttendu
 
+_technique = logging.getLogger(__name__)
 LANGUES = ("fr", "en")
 _SCORE_FLOU = 0.75
 _COTE_APERCU = 1800
@@ -41,7 +43,7 @@ Voir = Callable[[int, bytes], None]
 class Kalan:
     def __init__(
         self,
-        profil: str = "auto",
+        profil: str | profils.Profil = "auto",
         langues: Sequence[str] = LANGUES,
         limites: Limites | None = None,
         ocr: Callable[[profils.Profil], MoteurOcr] = PpOcr,
@@ -49,14 +51,22 @@ class Kalan:
         inconnues = set(langues) - set(LANGUES)
         if inconnues:
             raise ValueError(f"Langue non prise en charge : {', '.join(sorted(inconnues))}")
-        self.profil = profils.choisir(profil)
+        self.profil = profils.choisir(profil) if isinstance(profil, str) else profil
         self.langues = tuple(langues)
         self.limites = limites or Limites()
         self._fabrique = ocr
         self._libres: queue.SimpleQueue[MoteurOcr] = queue.SimpleQueue()
 
-    def lire(self, chemin: str | Path, voir: Voir | None = None) -> Document:
-        """Lit un fichier. L'original n'est jamais modifié."""
+    def lire(
+        self,
+        chemin: str | Path,
+        voir: Voir | None = None,
+        avancer: Callable[[int], None] | None = None,
+    ) -> Document:
+        """Lit un fichier. L'original n'est jamais modifié.
+
+        `avancer` reçoit le nombre de pages déjà lues. Une erreur qu'il lève arrête la lecture.
+        """
         chemin = Path(chemin)
         format_reel = verifier(chemin, self.limites)
         with chemin.open("rb") as fichier:
@@ -66,7 +76,7 @@ class Kalan:
             tempfile.TemporaryDirectory(prefix="kalan-", ignore_cleanup_errors=True) as dossier,
             closing(self._ouvrir(chemin, format_reel, Path(dossier), bool(voir))) as sources,
         ):
-            document.pages = self._lire_pages(sources, document.avertissements, voir)
+            document.pages = self._lire_pages(sources, document.avertissements, voir, avancer)
         if format_reel in (Format.EXCEL, Format.EXCEL_ANCIEN):
             document.avertissements += [
                 f"Page {page.numero} : un nombre est caché, sa colonne est trop étroite"
@@ -106,7 +116,11 @@ class Kalan:
         return pdf.ouvrir(chemin, self.limites, montrer)
 
     def _lire_pages(
-        self, sources: Iterator[PageSource], avertissements: list[str], voir: Voir | None
+        self,
+        sources: Iterator[PageSource],
+        avertissements: list[str],
+        voir: Voir | None,
+        avancer: Callable[[int], None] | None,
     ) -> list[Page]:
         pages: list[Page] = []
         largeur = self.profil.pages_en_parallele
@@ -122,6 +136,8 @@ class Kalan:
                         avertissements.append(
                             f"Page {page.numero} : le texte vient d'un OCR fait avant Kalan"
                         )
+                    if avancer:
+                        avancer(len(pages))
         return pages
 
     def _lire_page(self, source: PageSource) -> tuple[Page, Image | None]:
@@ -220,7 +236,17 @@ class Kalan:
         try:
             return self._libres.get_nowait()
         except queue.Empty:
+            pass
+        try:
             return self._fabrique(self.profil)
+        except ErreurKalan:
+            secours = self.profil.de_secours()
+            if secours is None:
+                raise
+            _technique.warning("OpenVINO ne se charge pas : lecture avec ONNX Runtime")
+            ocr = self._fabrique(secours)
+            self.profil = secours
+            return ocr
 
 
 def _id(page: Page, rang: int) -> str:

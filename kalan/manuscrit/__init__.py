@@ -1,9 +1,11 @@
 """Lecture des champs écrits à la main. Elle est lente : elle se fait après l'imprimé."""
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
-from kalan.ocr import Image
+if TYPE_CHECKING:
+    # Une application qui contrôle seulement des valeurs n'a pas besoin de NumPy.
+    from kalan.ocr import Image
 
 A_LIRE = "Champ écrit à la main, pas encore lu"
 ILLISIBLE = "L'écriture n'a pas pu être lue"
@@ -24,6 +26,6 @@ class LectureIndisponible(Exception):
 class LecteurManuscrit(Protocol):
     nom: str
 
-    def lire(self, image: Image) -> Ecrit:
+    def lire(self, image: "Image") -> Ecrit:
         """Lit une petite zone de page."""
         ...

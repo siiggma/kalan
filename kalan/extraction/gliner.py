@@ -38,8 +38,10 @@ _Ids = list[int]
 class Gliner:
     nom = "gliner"
 
-    def __init__(self, dossier: Path) -> None:
+    def __init__(self, dossier: Path, fils: int = 0) -> None:
+        """`fils` : nombre de cœurs à utiliser. Zéro : ONNX Runtime décide."""
         options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = fils
         # Sans ces deux réglages, la mémoire du plus long document reste prise.
         options.enable_cpu_mem_arena = False
         options.enable_mem_pattern = False

@@ -27,11 +27,11 @@ jobs:
       - name: Installer LibreOffice (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libreoffice-writer libreoffice-calc
-      - run: uv sync --locked
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run mypy
-      - run: uv run pytest
+      - run: uv sync --locked --extra service
+      - run: uv run --extra service ruff check .
+      - run: uv run --extra service ruff format --check .
+      - run: uv run --extra service mypy
+      - run: uv run --extra service pytest
 
   entrainement:
     runs-on: ubuntu-latest
