@@ -37,7 +37,13 @@ MOTIFS = {
     GenreChamp.OUI_NON: r"(?<!\w)(?:oui|non|yes|no)(?!\w)",
 }
 _MONNAIE = re.compile(r"[€$£]|(?<![^\W\d_])(?:F ?CFA|XOF|XAF|EUR|USD)(?!\w)", re.I)
-_PREFIXE = re.compile(r"^n[°ºo]\s*(?=\w*\d)", re.I)
+# « N°12 », et « Pièce:A12 » quand le libellé est collé au numéro.
+_PREFIXE = re.compile(r"^(?:[^\W\d_]+\s*:\s*)?(?:n[°ºo]\s*)*(?=\w*\d)", re.I)
+_ARTICLE = re.compile(r"\bart(?:icle)?\s*[.:]?\s*$")
+_AUTRES_DATES = {
+    *"echeance limite paiement livraison commande due delivery order expiration".split(),
+    *"reglement prestation naissance".split(),
+}
 _LIAISON = re.compile(r"(?:[\s:=.–—_*]|-(?!\d))*")
 
 
@@ -197,6 +203,9 @@ def _lire_valeur(
         trouve = _a_droite(page, contenu, libelle, libelles, champ, _A_DROITE * facteur)
         if trouve or champ.cote == "droite":
             return trouve
+    suite = contenu[libelle.ligne].simple[libelle.fin :].split("\t")[0]
+    if _autre_date(champ, suite):
+        return None
     voisine = _ligne_voisine(page, contenu, libelle, libelles, champ, champ.cote == "dessus")
     if voisine is None:
         return None
@@ -331,12 +340,21 @@ def _valeur(
     if debut >= fin:
         return None
     place = _reperer(ligne, debut, fin, champ)
-    if place is None:
+    if place is None or _autre_date(champ, ligne.simple[debut : place[0]]):
         return None
     if separe and champ.genre is GenreChamp.NUMERO and place[0] != debut:
         # « Client        Dossier 42 » : le numéro appartient à l'autre colonne.
         return None
     return _candidat(ligne, place, champ, langue, regle, rang)
+
+
+def _autre_date(champ: ChampAttendu, avant: str) -> bool:
+    """« Date limite de paiement : 15/03/2027 » n'est pas la date de la facture."""
+    if champ.genre is not GenreChamp.DATE:
+        return False
+    nommes = " ".join((champ.cle, champ.nom, *champ.libelles))
+    connus = set(re.findall(r"[^\W_]+", simplifier(nommes)))
+    return bool(_AUTRES_DATES & set(re.findall(r"[^\W_]+", avant)) - connus)
 
 
 def _candidat(
@@ -401,6 +419,9 @@ def _reperer(ligne: Ligne, debut: int, fin: int, champ: ChampAttendu) -> tuple[i
         return (debut, debut + len(texte)) if texte else None
     for trouve in re.compile(MOTIFS[champ.genre]).finditer(ligne.texte, debut, fin):
         # Un numéro contient au moins un chiffre : « client » n'en est pas un.
-        if any(c.isdigit() for c in trouve[0]):
+        if any(c.isdigit() for c in trouve[0]) and not (
+            # « TVA non applicable, art. 293 B » ne donne pas de montant.
+            champ.genre is GenreChamp.MONTANT and _ARTICLE.search(ligne.simple[: trouve.start()])
+        ):
             return trouve.span()
     return None

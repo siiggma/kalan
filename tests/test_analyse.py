@@ -15,8 +15,10 @@ from kalan.controle import doutes, script
 from kalan.controle.regles import Contexte, controler, prouves
 from kalan.erreurs import CodeErreur
 from kalan.evaluation import Reponse, evaluer
+from kalan.extraction.regles import isoler
 from kalan.modeles import Document, ErreurPage, Mot, Page
 from kalan.types import Script, TypeAttendu
+from kalan.valeurs import GenreChamp
 
 
 def page(*lignes: str, numero: int = 1, score: float = 0.99, langue: str | None = "fr") -> Page:
@@ -431,3 +433,48 @@ def test_controler_ne_charge_aucun_modele() -> None:
 )
 def test_montants_prouves_par_le_calcul(valeurs: dict[str, str], attendus: set[str]) -> None:
     assert prouves(FACTURE, valeurs) == attendus
+
+
+@pytest.mark.parametrize(
+    ("lignes", "attendue"),
+    [
+        (("Date limite de paiement : 15/03/2027",), None),
+        (("Date de livraison", "15/03/2027"), None),
+        (("Date d'émission : 15/03/2027",), "2027-03-15"),
+        (("Date limite : 15/03/2027", "Date : 01/02/2027"), "2027-02-01"),
+    ],
+)
+def test_une_autre_date_n_est_pas_prise(lignes: tuple[str, ...], attendue: str | None) -> None:
+    type_ = TypeAttendu.model_validate(
+        {"code": "f", "nom": "F", "champs": [champ("date", "date", "Date")]}
+    )
+    lu = analyse.analyser(Document(document="x", pages=[page(*lignes)]), [type_], "f")
+    assert lu.champs[0].valeur == attendue
+
+
+def test_un_libelle_qui_nomme_une_echeance_la_trouve() -> None:
+    type_ = TypeAttendu.model_validate(
+        {"code": "f", "nom": "F", "champs": [champ("limite", "date", "Date")]}
+    )
+    lignes = page("Date limite de règlement : 15/03/2027")
+    lu = analyse.analyser(Document(document="x", pages=[lignes]), [type_], "f")
+    assert lu.champs[0].valeur is None, "« règlement » n'est pas dans le nom du champ"
+    type_.champs[0].libelles.append("Date limite de règlement")
+    lu = analyse.analyser(Document(document="x", pages=[lignes]), [type_], "f")
+    assert lu.champs[0].valeur == "2027-03-15"
+
+
+@pytest.mark.parametrize(
+    ("lu", "attendu"), [("Pièce:A564-2", "A564-2"), ("N°N°9609", "9609"), ("FA-2026", "FA-2026")]
+)
+def test_libelle_colle_au_numero(lu: str, attendu: str) -> None:
+    assert isoler(GenreChamp.NUMERO, lu) == attendu
+
+
+def test_un_article_de_loi_n_est_pas_un_montant() -> None:
+    type_ = TypeAttendu.model_validate(
+        {"code": "f", "nom": "F", "champs": [champ("tva", "montant", "TVA")]}
+    )
+    lignes = page("TVA non applicable, art. 293 B du CGI")
+    lu = analyse.analyser(Document(document="x", pages=[lignes]), [type_], "f")
+    assert lu.champs[0].valeur is None

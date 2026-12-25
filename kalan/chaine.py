@@ -2,7 +2,7 @@
 
 1. Le type, puis les champs d'après leurs libellés, ou d'après un modèle appris.
 2. Les places corrigées par une personne.
-3. Les preuves : le calcul.
+3. Les preuves : le calcul, puis les clés des IBAN et des SIRET.
 4. Un modèle libre, seulement pour ce que rien n'a prouvé.
 5. Les contrôles, sur les valeurs finales.
 """
@@ -14,14 +14,14 @@ from dataclasses import dataclass
 from kalan import analyse
 from kalan.appris import ModeleAppris
 from kalan.controle.regles import Contexte, prouves
-from kalan.extraction import calcul, libre, memoire
+from kalan.extraction import calcul, cles, libre, memoire
 from kalan.extraction.libre import LecteurLibre
 from kalan.extraction.memoire import Exemple
 from kalan.modeles import Document
 from kalan.types import TypeAttendu
 
 _technique = logging.getLogger(__name__)
-_PREUVES = (calcul.NOM, memoire.NOM)
+_PREUVES = (calcul.NOM, cles.NOM, memoire.NOM)
 
 
 @dataclass(frozen=True)
@@ -72,6 +72,7 @@ def extraire(
     lu = lu.model_copy(update={"controles": []})
     lu = memoire.completer(lu, attendu, aides.exemples(attendu.code))
     lu = calcul.completer(lu, attendu)
+    lu = cles.completer(lu, attendu)
     return _avec_libre(lu, attendu, aides.libre) if aides.libre else lu
 
 
@@ -79,7 +80,7 @@ def _avec_libre(lu: Document, attendu: TypeAttendu, lecteur: LecteurLibre) -> Do
     surs = {c.cle: c.valeur for c in lu.champs if c.valeur and c.raison is None}
     # Un calcul juste ou deux corrections valent mieux que l'avis du modèle.
     confirmes = {c.cle for c in lu.champs if c.cle in surs and c.modele in _PREUVES}
-    confirmes |= prouves(attendu, surs)
+    confirmes |= prouves(attendu, surs) | cles.prouves(attendu, surs)
     try:
         return libre.completer(lu, attendu, lecteur, confirmes)
     except Exception as erreur:

@@ -65,3 +65,36 @@ def test_un_libelle_contraire_demande_une_personne() -> None:
     lignes = (*FACTURE, "Acompte     50,00 €", "Reste à payer     70,00 €")
     ttc = lire(attendu("20", ttc="Reste à payer"), *lignes)["ttc"]
     assert (ttc.valeur, ttc.raison) == ("70.00", AUTRE_VALEUR)
+
+
+DEUX_TAUX = ("FACTURE", "Total HT     300,00", "Total TTC     350,00")
+
+
+def deux_taux(*lignes: str) -> dict[str, Champ]:
+    type_ = attendu("20", "10")
+    type_.champs[0].libelles, type_.champs[1].libelles = ["Total HT"], ["TVA"]
+    return lire(type_, *DEUX_TAUX, *lignes)
+
+
+@pytest.mark.parametrize(
+    "lignes",
+    [
+        ("TVA 20 % : 40,00", "TVA 10 % : 10,00"),
+        ("T.V.A. 20,00 %     200,00     40,00", "T.V.A. 10,00 %     100,00     10,00"),
+    ],
+)
+def test_somme_de_deux_tva(lignes: tuple[str, ...]) -> None:
+    lus = deux_taux(*lignes)
+    assert (lus["tva"].valeur, lus["tva"].raison) == ("50.00", None)
+    assert lus["tva"].texte_lu == "40,00 + 10,00"
+    assert len(lus["tva"].mots) == 2
+
+
+@pytest.mark.parametrize(
+    "lignes",
+    [("TVA 20 % : 40,00", "TVA 10 % : 11,00"), ("TVA 20 % : 40,00", "TVA 18 % : 10,00")],
+)
+def test_une_somme_qui_ne_tombe_pas_juste_n_est_pas_prise(lignes: tuple[str, ...]) -> None:
+    lus = deux_taux(*lignes)
+    assert lus["tva"].valeur != "50.00"
+    assert lus["tva"].raison is not None

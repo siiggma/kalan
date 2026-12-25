@@ -18,6 +18,7 @@ uv run kalan lire fichier.pdf --json
 uv run kalan mesurer dossier/
 uv run kalan analyser fichier.pdf --types types.json
 uv run kalan evaluer jeu_test/ --types types.json
+uv run kalan evaluer jeu_test/ --types types.json --gliner modeles/gliner
 ```
 
 ```python
@@ -100,13 +101,22 @@ uv run mypy
 uv run pytest
 ```
 
+## Une seule chaîne d'extraction
+
+`kalan/chaine.py` enchaîne le type, les règles, la mémoire, le calcul, les clés de contrôle (IBAN et
+SIRET), GLiNER s'il est fourni, puis les contrôles. L'application et `kalan evaluer` passent par là.
+
+`tests/reference/resultats.json` garde les résultats sur un corpus fictif. Après un changement voulu,
+le refaire avec `PYTHONPATH=tests uv run python tests/corpus.py` et relire la différence.
+
 ## Limites connues
 
 - GLM-OCR, mesuré sur 4 cœurs sans GPU et des images publiques : 33 numéros de 6 chiffres exacts sur
   40, en 1 seconde chacun, et 17 % de signes faux sur 40 lignes de français. Trois numéros faux
   avaient un score supérieur à 0,9 : une personne doit toujours vérifier. Aucun vrai document essayé.
 - Le manuscrit n'est cherché que dans les champs déclarés manuscrits, pas dans toute la page.
-- Le type et les champs viennent de règles seulement. GLiNER n'est pas encore intégré.
+- Une clé juste prouve qu'un IBAN ou un SIRET est bien lu, pas qu'il est celui du fournisseur. Avec
+  deux SIRET justes dans le document, une personne confirme.
 - Les scores des règles sont choisis à la main. Ils ne disent pas encore une probabilité.
 - Le seuil de flou est une valeur de départ, à régler avec de vrais scans.
 - Un ancien fichier `.doc` ou `.xls` protégé est signalé comme endommagé.

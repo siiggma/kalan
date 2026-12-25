@@ -9,16 +9,7 @@ from corpus import CAS, REFERENCE, TYPES, lire_tout, resume
 from kalan import chaine
 from kalan.modeles import Document
 
-CONNUES = [
-    "facture-complete/siret : 100",
-    "facture-complete/iban : FR76",
-    "facture-scannee/siret : 100",
-    "facture-scannee/iban : FR76",
-    "facture-deux-pages/siret : 100",
-    "facture-deux-pages/iban : FR76",
-    "echeance-seule/date : 2027-03-15",
-    "iban-coupe/iban : FR76",
-]
+CONNUES: list[str] = []
 """Erreurs connues, à corriger. Cette liste ne doit que diminuer."""
 
 

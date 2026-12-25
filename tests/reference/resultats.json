@@ -6,11 +6,11 @@
       "date": ["2026-12-24", "regles"],
       "echeance": ["2027-01-23", "regles"],
       "client": ["Awa Essai", "regles"],
-      "siret": ["100", "regles"],
+      "siret": ["10000100000015", "cle"],
       "ht": ["100.00", "regles"],
       "tva": ["20.00", "regles"],
       "ttc": ["120.00", "regles"],
-      "iban": ["FR76", "regles"]
+      "iban": ["FR7630001007941234567890185", "cle"]
     },
     "controles": []
   },
@@ -21,11 +21,11 @@
       "date": ["2026-12-24", "regles"],
       "echeance": ["2027-01-23", "regles"],
       "client": ["Awa Essai", "regles"],
-      "siret": ["100", "regles"],
+      "siret": ["10000100000015", "cle"],
       "ht": ["100.00", "regles"],
       "tva": ["20.00", "regles"],
       "ttc": ["120.00", "regles"],
-      "iban": ["FR76", "regles"]
+      "iban": ["FR7630001007941234567890185", "cle"]
     },
     "controles": []
   },
@@ -36,11 +36,11 @@
       "date": ["2026-12-24", "regles"],
       "echeance": ["2027-01-23", "regles"],
       "client": ["Awa Essai", "regles"],
-      "siret": ["100", "regles"],
+      "siret": ["10000100000015", "cle"],
       "ht": ["100.00", "regles"],
       "tva": ["20.00", "regles"],
       "ttc": ["120.00", "regles"],
-      "iban": ["FR76", "regles"]
+      "iban": ["FR7630001007941234567890185", "cle"]
     },
     "controles": []
   },
@@ -83,17 +83,17 @@
       "client": [null, "regles", "Libellé introuvable"],
       "siret": [null, "regles", "Libellé introuvable"],
       "ht": ["300.00", "regles"],
-      "tva": ["40.00", "regles", "Plusieurs valeurs possibles dans le document"],
+      "tva": ["50.00", "calcul"],
       "ttc": ["350.00", "regles"],
       "iban": [null, "regles", "Libellé introuvable"]
     },
-    "controles": ["Total TTC : le calcul donne un écart de -10.00"]
+    "controles": []
   },
   "echeance-seule": {
     "type": "facture",
     "champs": {
       "numero": ["FA-100005", "regles"],
-      "date": ["2027-03-15", "regles"],
+      "date": [null, "regles", "Aucune valeur près du libellé"],
       "echeance": [null, "regles", "Libellé introuvable"],
       "client": [null, "regles", "Libellé introuvable"],
       "siret": [null, "regles", "Libellé introuvable"],
@@ -115,7 +115,7 @@
       "ht": [null, "regles", "Libellé introuvable"],
       "tva": [null, "regles", "Libellé introuvable"],
       "ttc": ["90.00", "regles"],
-      "iban": ["FR76", "regles"]
+      "iban": ["FR76", "regles", "La clé de contrôle du numéro est fausse : lecture à confirmer"]
     },
     "controles": []
   },
