@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 
 from kalan.erreurs import CodeErreur, ErreurKalan
-from kalan.ocr import Image, MotLu, Quadrilateres
+from kalan.ocr import Image, MotLu, Quadrilateres, recouvre
 from kalan.profils import Profil
 
 _ZONES_POUR_LE_SENS = 24
@@ -103,10 +103,12 @@ class PpOcr:
         # restée sans mot est donc relue de près, pour ne rien perdre en silence.
         for g, h, d, b in _oublis(image, lignes):
             morceau = image[h:b, g:d]
-            lignes += [
-                [MotLu(m.texte, _decaler(m.boite, g, h), m.score) for m in ligne]
-                for ligne in self._lignes(morceau)
-            ]
+            # Un bandeau sombre passe pour de l'encre : ses mots clairs sont déjà lus.
+            deja = [mot.boite for ligne in lignes for mot in ligne]
+            for ligne in self._lignes(morceau):
+                places = [MotLu(m.texte, _decaler(m.boite, g, h), m.score) for m in ligne]
+                nouveaux = [mot for mot in places if not recouvre(mot.boite, deja)]
+                lignes += [nouveaux] if nouveaux else []
         return [mot for ligne in _ordonner(lignes) for mot in ligne]
 
     def _lignes(self, image: Image) -> list[list[MotLu]]:

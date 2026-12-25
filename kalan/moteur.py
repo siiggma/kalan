@@ -22,13 +22,17 @@ from kalan.manuscrit import LecteurManuscrit
 from kalan.manuscrit import lecture as manuscrit
 from kalan.manuscrit.lecture import ImagePage
 from kalan.modeles import Document, ErreurPage, Mot, Page
-from kalan.ocr import Image, MoteurOcr
+from kalan.ocr import Boite, Image, MoteurOcr, recouvre
 from kalan.ocr.ppocr import PpOcr
 from kalan.types import TypeAttendu
 
 LANGUES = ("fr", "en")
 _SCORE_FLOU = 0.75
 _COTE_APERCU = 1800
+_SCORE_DANS_UNE_IMAGE = 0.6
+"""Un dessin sans texte donne parfois des lettres au hasard, avec un score faible."""
+_MARGE_IMAGE = 16
+_IMAGE_UNIE = 3.0
 
 Voir = Callable[[int, bytes], None]
 """Reçoit le numéro et l'image JPEG de chaque page, redressée comme les positions des mots."""
@@ -130,6 +134,8 @@ class Kalan:
                 Mot(id=_id(page, i), texte=m.texte, position=m.position, score=None)
                 for i, m in enumerate(source.mots, 1)
             ]
+            if image is not None and source.images:
+                self._lire_images_posees(page, image, source.images)
         elif image is not None:
             image = self._lire_image(page, image)
         page.langue = langue.reconnaitre((m.texte for m in page.mots), self.langues)
@@ -170,6 +176,43 @@ class Kalan:
             # Les mots sont gardés : ils peuvent aider la personne qui vérifie.
             _illisible(page, "Scan trop flou")
         return prete.image
+
+    def _lire_images_posees(self, page: Page, image: Image, boites: Sequence[Boite]) -> None:
+        """Ajoute le texte d'un logo ou d'un tampon, après celui du fichier."""
+        hauteur, largeur = image.shape[:2]
+        deja = [m.position for m in page.mots]
+        ocr = self._emprunter()
+        try:
+            for gauche, haut, droite, bas in boites:
+                x, y = int(gauche * largeur), int(haut * hauteur)
+                morceau = image[y : round(bas * hauteur), x : round(droite * largeur)]
+                if morceau.size == 0 or morceau.std() < _IMAGE_UNIE:
+                    continue
+                bord = (_MARGE_IMAGE,) * 4
+                entoure = cv2.copyMakeBorder(morceau, *bord, cv2.BORDER_REPLICATE)
+                for lu in ocr.lire(np.asarray(entoure, dtype=np.uint8)):
+                    g, h, d, b = lu.boite
+                    position = (
+                        _fraction((x + g - _MARGE_IMAGE) / largeur),
+                        _fraction((y + h - _MARGE_IMAGE) / hauteur),
+                        _fraction((x + d - _MARGE_IMAGE) / largeur),
+                        _fraction((y + b - _MARGE_IMAGE) / hauteur),
+                    )
+                    # Un texte du fichier peut être écrit par-dessus l'image : il est déjà lu.
+                    if lu.score < _SCORE_DANS_UNE_IMAGE or recouvre(position, deja):
+                        continue
+                    page.modele = ocr.nom
+                    rang = len(page.mots) + 1
+                    page.mots.append(
+                        Mot(
+                            id=_id(page, rang),
+                            texte=lu.texte,
+                            position=position,
+                            score=round(lu.score, 4),
+                        )
+                    )
+        finally:
+            self._libres.put(ocr)
 
     def _emprunter(self) -> MoteurOcr:
         """Un moteur par page en cours. Le premier n'est chargé que s'il faut un OCR."""

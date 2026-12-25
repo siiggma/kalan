@@ -13,12 +13,16 @@ import pypdfium2.raw as brut
 
 from kalan.erreurs import CodeErreur, ErreurKalan
 from kalan.lecture.formats import Limites
-from kalan.ocr import Image
+from kalan.ocr import Boite, Image
 
 RESOLUTION = 200
 _REPERE = 100_000
 _IMAGE_DOMINANTE = 0.5
 _TEXTE_COURT = 100
+_IMAGE_LISIBLE = (30.0, 8.0)
+"""En points. Une image plus petite est une puce ou une icône, pas du texte."""
+_ECART_MORCEAUX = 2.0
+_IMAGES_MAXIMUM = 8
 
 
 @dataclass(frozen=True)
@@ -37,6 +41,8 @@ class PageSource:
     mots: list[MotTexte] | None = None
     image: Image | None = None
     texte_invisible: bool = False
+    images: tuple[Boite, ...] = ()
+    """Images posées dans une page de texte : un logo ou un tampon peut contenir du texte."""
     erreur: str | None = None
 
 
@@ -68,8 +74,11 @@ def _lire_page(pdf: Any, index: int, limites: Limites, montrer: bool) -> PageSou
             largeur, hauteur = page.get_size()
             mots = _mots(page)
             if _texte_suffisant(page, mots):
-                image = _image(page, limites) if montrer else None
-                return PageSource(numero, largeur, hauteur, mots, image, _invisible(page))
+                invisible = _invisible(page)
+                # Sous un texte invisible, l'image est un scan qu'un autre OCR a déjà lu.
+                boites = () if invisible else _images_a_lire(page)
+                image = _image(page, limites) if montrer or boites else None
+                return PageSource(numero, largeur, hauteur, mots, image, invisible, boites)
             return PageSource(numero, largeur, hauteur, image=_image(page, limites))
     except pdfium.PdfiumError:
         return PageSource(numero, 0.0, 0.0, erreur="Page abîmée dans le PDF")
@@ -172,9 +181,62 @@ def _part_image(page: Any) -> float:
     largeur, hauteur = page.get_size()
     surface = 0.0
     for objet in page.get_objects(filter=[brut.FPDF_PAGEOBJ_IMAGE]):
-        g, b, d, h = objet.get_bounds()
+        g, b, d, h = _bornes(objet)
         surface = max(surface, abs((d - g) * (h - b)))
     return surface / (largeur * hauteur) if largeur and hauteur else 0.0
+
+
+def _bornes(objet: Any) -> tuple[float, float, float, float]:
+    """Place sur la page, même si l'objet est rangé dans un groupe qui a son propre repère."""
+    g, b, d, h = objet.get_bounds()
+    groupe = objet.container
+    while groupe is not None:
+        g, b, d, h = groupe.get_matrix().on_rect(g, b, d, h)
+        groupe = groupe.container
+    return g, b, d, h
+
+
+def _images_a_lire(page: Any) -> tuple[Boite, ...]:
+    largeur, hauteur = page.get_size()
+    boites: list[Boite] = []
+    for objet in page.get_objects(filter=[brut.FPDF_PAGEOBJ_IMAGE]):
+        g, b, d, h = _bornes(objet)
+        (x0, y0), (x1, y1) = _sur_la_page(page, g, h), _sur_la_page(page, d, b)
+        g, d = sorted(min(1.0, max(0.0, x)) for x in (x0, x1))
+        h, b = sorted(min(1.0, max(0.0, y)) for y in (y0, y1))
+        boites.append((g, h, d, b))
+    ecart = (_ECART_MORCEAUX / largeur, _ECART_MORCEAUX / hauteur)
+    lisibles = [
+        (g, h, d, b)
+        for g, h, d, b in _reunir(boites, ecart)
+        if (d - g) * largeur >= _IMAGE_LISIBLE[0] and (b - h) * hauteur >= _IMAGE_LISIBLE[1]
+    ]
+    return (_union(lisibles),) if len(lisibles) > _IMAGES_MAXIMUM else tuple(lisibles)
+
+
+def _reunir(boites: list[Boite], ecart: tuple[float, float]) -> list[Boite]:
+    """Certains logiciels découpent une image en bandes : une ligne serait coupée en deux."""
+    reunies: list[Boite] = []
+    for boite in boites:
+        voisines = [autre for autre in reunies if _se_touchent(boite, autre, ecart)]
+        while voisines:
+            reunies = [autre for autre in reunies if autre not in voisines]
+            boite = _union([boite, *voisines])
+            voisines = [autre for autre in reunies if _se_touchent(boite, autre, ecart)]
+        reunies.append(boite)
+    return reunies
+
+
+def _se_touchent(a: Boite, b: Boite, ecart: tuple[float, float]) -> bool:
+    return (
+        max(a[0], b[0]) - min(a[2], b[2]) <= ecart[0]
+        and max(a[1], b[1]) - min(a[3], b[3]) <= ecart[1]
+    )
+
+
+def _union(boites: list[Boite]) -> Boite:
+    gauches, hauts, droites, bas = zip(*boites, strict=True)
+    return min(gauches), min(hauts), max(droites), max(bas)
 
 
 def _invisible(page: Any) -> bool:
