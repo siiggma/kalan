@@ -131,7 +131,9 @@ parmi ceux qui lisent le même texte. Il n'est plus suivi si le processeur, les 
 une version change. Rien n'a encore été mesuré sur un processeur AMD.
 
 Mesuré sur 4 cœurs Intel à 2,3 GHz, 20 factures fictives d'une page, avec GLiNER : 17 pages par minute
-et 3,2 Go avec un lecteur, 21 pages et 6 Go avec deux.
+et 3,2 Go avec un lecteur, 21 pages et 6 Go avec deux. Avec toute l'application Colibri Document, sur
+250 pages fictives (150 images, 100 pages avec texte) : 36 pages par minute et 3,1 Go avec un lecteur,
+42 pages et 5,3 Go avec deux, base et écrans compris.
 
 ## Réutiliser une correction
 

@@ -37,12 +37,14 @@ def test_format_du_json(tmp_path: Path) -> None:
         "type",
         "pages",
         "champs",
+        # Ajouté sans changer le numéro : un ancien lecteur du format l'ignore.
+        "tableaux",
         "controles",
         "avertissements",
     ]
     assert contenu["version_format"] == 1
     assert contenu["type"] is None
-    assert contenu["champs"] == contenu["controles"] == []
+    assert contenu["champs"] == contenu["controles"] == contenu["tableaux"] == []
     assert list(contenu["pages"][0]) == [
         "numero",
         "largeur",
