@@ -13,10 +13,11 @@ from typing import Any
 import psutil
 from pydantic import TypeAdapter, ValidationError
 
-from kalan import analyse, evaluation
+from kalan import analyse, chaine, evaluation
 from kalan.appris import donnees
 from kalan.controle import doutes
 from kalan.erreurs import ErreurKalan
+from kalan.extraction.libre import LecteurLibre, ModeleLibreIllisible
 from kalan.moteur import Kalan
 from kalan.types import TypeAttendu
 
@@ -48,6 +49,7 @@ def _analyseur() -> argparse.ArgumentParser:
     mesurer.set_defaults(action=_mesurer)
     connus = argparse.ArgumentParser(add_help=False)
     connus.add_argument("--types", type=Path, required=True, help="types de documents, en JSON")
+    connus.add_argument("--gliner", type=Path, help="dossier du modèle GLiNER, en option")
     analyser = actions.add_parser(
         "analyser", parents=[communes, connus], help="lire, classer et extraire"
     )
@@ -79,6 +81,14 @@ def _types(chemin: Path) -> list[TypeAttendu] | None:
         return None
 
 
+def _libre(choix: argparse.Namespace) -> LecteurLibre | None:
+    if choix.gliner is None:
+        return None
+    from kalan.extraction.gliner import Gliner
+
+    return Gliner(choix.gliner)
+
+
 def _analyser(choix: argparse.Namespace) -> int:
     types = _types(choix.types)
     if types is None:
@@ -88,9 +98,13 @@ def _analyser(choix: argparse.Namespace) -> int:
         return 1
     moteur = Kalan(profil=choix.profil)
     try:
-        document = moteur.analyser(moteur.lire(choix.fichier), types, choix.type)
+        aides = chaine.Aides(libre=_libre(choix))
+        document = moteur.analyser(moteur.lire(choix.fichier), types, choix.type, aides=aides)
     except ErreurKalan as erreur:
         print(f"{erreur.code} : {erreur.message}", file=sys.stderr)
+        return 1
+    except ModeleLibreIllisible as erreur:
+        print(f"GLiNER ne se charge pas ({erreur})", file=sys.stderr)
         return 1
     if choix.json:
         print(document.model_dump_json(indent=2))
@@ -111,8 +125,8 @@ def _evaluer(choix: argparse.Namespace) -> int:
     try:
         moteur = Kalan(profil=choix.profil)
         exemples = ((moteur.lire(f), reponse) for f, reponse in evaluation.jeu(choix.dossier))
-        mesures = evaluation.evaluer(exemples, types)
-    except (ErreurKalan, ValidationError) as erreur:
+        mesures = evaluation.evaluer(exemples, types, libre=_libre(choix))
+    except (ErreurKalan, ModeleLibreIllisible, ValidationError) as erreur:
         print(f"Évaluation arrêtée : {erreur}", file=sys.stderr)
         return 1
     if not mesures:

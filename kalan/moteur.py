@@ -12,7 +12,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from kalan import analyse, langue, profils
+from kalan import chaine, langue, profils
 from kalan.controle.regles import Contexte
 from kalan.erreurs import CodeErreur, ErreurKalan
 from kalan.lecture import bureautique, images, nettoyage, pdf
@@ -81,9 +81,10 @@ class Kalan:
         types: Sequence[TypeAttendu],
         type_impose: str | None = None,
         contexte: Contexte | None = None,
+        aides: chaine.Aides | None = None,
     ) -> Document:
         """Reconnaît le type, extrait les champs et les contrôle."""
-        return analyse.analyser(document, types, type_impose, contexte)
+        return chaine.analyser(document, types, type_impose, contexte, aides)
 
     def lire_manuscrit(
         self,

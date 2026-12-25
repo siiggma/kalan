@@ -10,9 +10,10 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict
 
-from kalan import analyse
+from kalan import analyse, chaine
 from kalan.appris import ModeleAppris
 from kalan.controle import doutes
+from kalan.extraction.libre import LecteurLibre
 from kalan.modeles import Document
 from kalan.types import TypeAttendu
 
@@ -57,18 +58,18 @@ def evaluer(
     exemples: Iterable[tuple[Document, Reponse]],
     types: Sequence[TypeAttendu],
     modele: ModeleAppris | None = None,
+    libre: LecteurLibre | None = None,
 ) -> list[Mesure]:
-    """Les documents sont déjà lus, mais pas encore analysés."""
+    """Les documents sont déjà lus, mais pas encore analysés. La chaîne est celle du service.
+
+    La mémoire des corrections n'est pas mesurée : elle dépend de l'ordre d'arrivée des documents.
+    """
+    aides = chaine.Aides(modele=modele, libre=libre)
     mesures: dict[str, Mesure] = {}
     for lu, reponse in exemples:
         mesure = mesures.setdefault(reponse.type, Mesure(type=reponse.type))
         debut = time.perf_counter()
-        document = analyse.analyser(
-            lu,
-            types,
-            classeur=modele.classeur() if modele else None,
-            extracteur=modele.extracteur() if modele else None,
-        )
+        document = chaine.analyser(lu, types, aides=aides)
         mesure.secondes += time.perf_counter() - debut
         mesure.pages += len(lu.pages)
         code = document.type.valeur if document.type else None

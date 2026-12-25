@@ -211,7 +211,8 @@ def lire_tout(dossier: Path) -> dict[str, Document]:
 if __name__ == "__main__":
     import tempfile
 
-    from test_reference import analyser
+    from kalan import chaine
 
     with tempfile.TemporaryDirectory() as provisoire:
-        ecrire({nom: resume(analyser(lu)) for nom, lu in lire_tout(Path(provisoire)).items()})
+        lus = lire_tout(Path(provisoire))
+        ecrire({nom: resume(chaine.analyser(lu, TYPES)) for nom, lu in lus.items()})

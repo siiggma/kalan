@@ -1,4 +1,7 @@
-"""Classe un document lu, extrait ses champs et les contrôle. Aucun modèle de lecture ici."""
+"""Classe un document, extrait ses champs et les contrôle, avec un seul moteur.
+
+Pour la suite complète des moteurs, voir `chaine`.
+"""
 
 from collections.abc import Sequence
 
@@ -28,11 +31,17 @@ def analyser(
     if attendu is None:
         return document.model_copy(update={"type": reconnu, "champs": [], "controles": []})
     champs = (extracteur or ExtracteurRegles()).extraire(document.pages, attendu)
-    bilan = controler(attendu, {c.cle: c.valeur or "" for c in champs}, contexte)
+    lu = document.model_copy(update={"type": reconnu, "champs": champs})
+    return appliquer_controles(lu, attendu, contexte)
+
+
+def appliquer_controles(
+    document: Document, attendu: TypeAttendu, contexte: Contexte | None = None
+) -> Document:
+    bilan = controler(attendu, {c.cle: c.valeur or "" for c in document.champs}, contexte)
     return document.model_copy(
         update={
-            "type": reconnu,
-            "champs": [_modifier(c, bilan.modifies) for c in champs],
+            "champs": [_modifier(c, bilan.modifies) for c in document.champs],
             "controles": bilan.controles,
         }
     )

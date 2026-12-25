@@ -57,7 +57,7 @@
       "ttc": ["118.00", "calcul"],
       "iban": [null, "regles", "Libellé introuvable"]
     },
-    "controles": ["Numéro de facture : valeur obligatoire", "Total TTC : valeur obligatoire"]
+    "controles": ["Numéro de facture : valeur obligatoire"]
   },
   "francs-cfa": {
     "type": "facture",
