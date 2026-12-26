@@ -16,11 +16,11 @@ from kalan.texte import lignes
 GAUCHE, DROITE = "Référence dossier : 100001 du 24/12/2026", "Contrat numéro : 200002"
 
 
-def _image(chemin: Path) -> Path:
+def _image(chemin: Path, taille: int) -> Path:
     image = fabrique.scan([f"      {ligne}" for ligne in fabrique.LIGNES])
-    police = ImageFont.truetype(str(fabrique.POLICE), 32)
+    police = ImageFont.truetype(str(fabrique.POLICE), taille)
     for texte, x, angle in ((GAUCHE, 60, 90), (DROITE, 1540, -90)):
-        bande = Image.new("RGB", (900, 50), "white")
+        bande = Image.new("RGB", (1000, 60), "white")
         ImageDraw.Draw(bande).text((5, 3), texte, font=police, fill="black")
         image.paste(bande.rotate(angle, expand=True), (x, 700))
     image.save(chemin, dpi=(200, 200))
@@ -56,8 +56,13 @@ def _verifier(page: Page) -> None:
     assert lire(regler("numero", "Numéro client"), page).valeur == "100001"
 
 
-def test_texte_couche_dans_un_scan(moteur: Kalan, tmp_path: Path) -> None:
-    _verifier(moteur.lire(_image(tmp_path / "page.png")).pages[0])
+@pytest.mark.parametrize("taille", [26, 32, 38])
+def test_texte_couche_dans_un_scan(moteur: Kalan, tmp_path: Path, taille: int) -> None:
+    page = moteur.lire(_image(tmp_path / "page.png", taille)).pages[0]
+    _verifier(page)
+    # Lue à l'envers d'abord, une ligne couchée ne laisse aucun bout en double.
+    lu = "".join(sorted("".join(m.texte for m in page.mots if m.vertical)))
+    assert lu == "".join(sorted((GAUCHE + DROITE).replace(" ", "")))
 
 
 @pytest.mark.parametrize("rotation", [0, 90])

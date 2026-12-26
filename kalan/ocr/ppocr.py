@@ -102,22 +102,40 @@ class PpOcr:
         return votes > 0
 
     def lire(self, image: Image) -> list[MotLu]:
-        lignes = self._lignes(image)
+        # Une ligne couchée est d'abord redressée : lue à l'envers, elle a des trous qui
+        # passeraient pour du texte oublié.
+        lignes = self._redresser(image, self._lignes(image), [])
         # Le modèle ne voit pas toujours un texte court isolé sur une grande page. Toute encre
         # restée sans mot est donc relue de près, pour ne rien perdre en silence.
         for g, h, d, b in _oublis(image, lignes):
-            morceau = image[h:b, g:d]
+            vues = [
+                [MotLu(m.texte, _decaler(m.boite, g, h), m.score) for m in ligne]
+                for ligne in self._lignes(image[h:b, g:d])
+            ]
             # Un bandeau sombre passe pour de l'encre : ses mots clairs sont déjà lus.
-            deja = [mot.boite for ligne in lignes for mot in ligne]
-            for ligne in self._lignes(morceau):
-                places = [MotLu(m.texte, _decaler(m.boite, g, h), m.score) for m in ligne]
-                nouveaux = [mot for mot in places if not recouvre(mot.boite, deja)]
-                lignes += [nouveaux] if nouveaux else []
+            lignes += self._redresser(image, vues, lignes)
         couchees = [ligne for ligne in lignes if _est_couchee(ligne)]
         droites = [ligne for ligne in lignes if not _est_couchee(ligne)]
-        relues = [self._relire_couchee(image, ligne) for ligne in couchees[:_COUCHEES_MAX]]
-        ordre = _ordonner(droites) + relues + couchees[_COUCHEES_MAX:]
-        return [mot for ligne in ordre for mot in ligne]
+        return [mot for ligne in _ordonner(droites) + couchees for mot in ligne]
+
+    def _redresser(
+        self, image: Image, vues: list[list[MotLu]], lues: list[list[MotLu]]
+    ) -> list[list[MotLu]]:
+        """Les lignes nouvelles, les couchées relues dans le bon sens, sans mot en double."""
+        deja = [mot.boite for ligne in lues for mot in ligne]
+        relues = sum(_est_couchee(ligne) for ligne in lues)
+        gardees = []
+        # Un bout de ligne couchée est parfois vu à part : la plus longue passe en premier.
+        for ligne in sorted(vues, key=_longueur, reverse=True):
+            nouveaux = [mot for mot in ligne if not recouvre(mot.boite, deja)]
+            if nouveaux and _est_couchee(nouveaux) and relues < _COUCHEES_MAX:
+                relues += 1
+                relue = self._relire_couchee(image, nouveaux)
+                nouveaux = [mot for mot in relue if not recouvre(mot.boite, deja)]
+                deja += [mot.boite for mot in nouveaux]
+            if nouveaux:
+                gardees.append(nouveaux)
+        return gardees
 
     def _relire_couchee(self, image: Image, ligne: list[MotLu]) -> list[MotLu]:
         """RapidOCR couche ces lignes toujours du même côté : lues à l'envers, elles sont fausses.
@@ -186,9 +204,11 @@ def _oublis(image: Image, lignes: list[list[MotLu]]) -> list[tuple[int, int, int
     hauteur, largeur = image.shape[:2]
     encre = (cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) < _ENCRE).astype(np.uint8)
     for ligne in lignes:
-        for mot in ligne:
-            g, h, d, b = (int(v) for v in mot.boite)
-            marge = max(4, (d - g if _est_couchee(ligne) else b - h) // 3)
+        couchee = _est_couchee(ligne)
+        # Entre deux mots d'une ligne couchée, un bout de lettre n'est pas un texte oublié.
+        for boite in [_autour(ligne)] if couchee else [mot.boite for mot in ligne]:
+            g, h, d, b = (int(v) for v in boite)
+            marge = max(4, (d - g if couchee else b - h) // 3)
             encre[max(0, h - marge) : b + marge, max(0, g - marge) : d + marge] = 0
     # Les lettres proches sont reliées pour former une ligne.
     reliee = cv2.morphologyEx(encre, cv2.MORPH_CLOSE, np.ones((5, 35), np.uint8))
