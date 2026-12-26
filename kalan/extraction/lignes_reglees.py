@@ -5,14 +5,16 @@ plusieurs fois sans aucun titre (groupe répété).
 """
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from itertools import pairwise
+from statistics import median
 
 from kalan.extraction import tableau
 from kalan.extraction.conversion import convertir
 from kalan.extraction.groupes import Trouve, elements
 from kalan.extraction.regles import MOTIFS, isoler
-from kalan.extraction.tableau import Rangee, Zone
+from kalan.extraction.tableau import Cellules, Rangee, Zone
 from kalan.modeles import Cellule, Colonne, Mot, Page, Tableau
 from kalan.texte import Ligne, contient, occurrences, simplifier
 from kalan.types import ChampAttendu, ColonneAttendue, TableauAttendu
@@ -20,11 +22,19 @@ from kalan.valeurs import GenreChamp
 
 _CHIFFRES = (GenreChamp.MONTANT, GenreChamp.NUMERO)
 _FIN = re.compile(r"^\W*(?:sous[ -]?total|total|totaux|net a payer|a payer|subtotal|amount due)\b")
+_REPORT = re.compile(
+    r"^\W*(?:a reporter|reports?\b|total a reporter|(?:sous[ -]?total|total) (?:de (?:la )?)?page\b"
+    r"|carried forward|brought forward)"
+)
+"""Ce texte termine la page, pas le tableau."""
+_DECALAGE = 0.02
+"""En part de la largeur. Les nombres d'une colonne gardent leur bord d'une page à l'autre."""
 _SEUIL = 0.9
 _ESPACE = 2.0
 """En largeurs de signe."""
 INCERTAINE = "Lecture peu sûre"
 ABSENTE = "Valeur absente"
+SUITE = "Suite du tableau sans ses titres, à confirmer"
 
 
 def chercher(pages: Sequence[Page], voulus: Sequence[TableauAttendu]) -> list[Tableau]:
@@ -35,8 +45,7 @@ def chercher(pages: Sequence[Page], voulus: Sequence[TableauAttendu]) -> list[Ta
 def _un(pages: Sequence[Page], voulu: TableauAttendu) -> Tableau | None:
     if voulu.page != "toutes":
         pages = pages[:1] if voulu.page == "premiere" else pages[-1:]
-    lire = _par_titres if voulu.lecture == "titres" else _par_groupe
-    parties = [(page, lues) for page in pages if (lues := lire(page, voulu))]
+    parties = _par_titres(pages, voulu) if voulu.lecture == "titres" else _par_groupes(pages, voulu)
     if not parties:
         return None
     return Tableau(
@@ -44,36 +53,185 @@ def _un(pages: Sequence[Page], voulu: TableauAttendu) -> Tableau | None:
         page=parties[0][0].numero,
         colonnes=[Colonne(titre=c.nom, cle=c.cle) for c in voulu.colonnes],
         lignes=[
-            [_convertir(c, ligne.get(c.cle, []), page) for c in voulu.colonnes]
-            for page, lignes in parties
+            [_convertir(c, ligne.get(c.cle, []), page, doute) for c in voulu.colonnes]
+            for page, lignes, doute in parties
             for ligne in lignes
         ],
     )
 
 
 _Mots = dict[str, list[Mot]]
+_Partie = tuple[Page, list[_Mots], str | None]
+"""Lignes lues sur une page, et doute qui les concerne toutes."""
 
 
 def _fini(ligne: Ligne, voulu: TableauAttendu) -> bool:
-    return _FIN.match(ligne.simple) is not None or any(
+    return any(x.match(ligne.simple) for x in (_FIN, _REPORT)) or any(
         contient(ligne.simple, simplifier(texte)) for texte in voulu.fin
     )
 
 
-def _par_titres(page: Page, voulu: TableauAttendu) -> list[_Mots]:
-    lues, trouvees, rang = tableau.redresser(page), list[_Mots](), 0
-    # Un tableau de noms seuls n'a aucun chiffre : chaque ligne imprimée est alors une ligne.
-    chiffres = sum(c.genre in _CHIFFRES for c in voulu.colonnes)
-    while rang < len(lues):
-        zones = _colonnes(lues[rang], voulu)
-        if zones is None:
-            rang += 1
+def _par_titres(pages: Sequence[Page], voulu: TableauAttendu) -> list[_Partie]:
+    parties = list[_Partie]()
+    ouvert: _Ouvert | None = None
+    """Tableau de la page d'avant, tant que sa fin n'est pas imprimée."""
+    for page in pages:
+        lues, trouvees, rang = tableau.redresser(page), list[_Mots](), 0
+        entetes = {i: zones for i, x in enumerate(lues) if (zones := _colonnes(x, voulu))}
+        doute = None
+        if ouvert and not entetes:
+            rangees, rang, sure = _suite(lues, ouvert, voulu)
+            if rangees:
+                doute = None if sure and _memes_bords(ouvert, rangees) else SUITE
+                trouvees = [_ranger(r, ouvert.zones) for r in rangees]
+                ouvert = _reste_ouvert(lues, rang, ouvert.zones, rangees, voulu)
+            else:
+                ouvert = None
+        while rang < len(lues) and entetes:
+            zones = entetes.get(rang)
+            if zones is None:
+                rang += 1
+                continue
+            # « Report 30,00 » sous les titres répète le bas de la page d'avant.
+            while rang + 1 < len(lues) and _REPORT.match(lues[rang + 1].simple):
+                rang += 1
+            rangees, rang = _suivre(lues, rang, zones, voulu)
+            trouvees += [_ranger(r, zones) for r in rangees]
+            ouvert = _reste_ouvert(lues, rang, zones, rangees, voulu)
+        if trouvees:
+            parties.append((page, trouvees, doute))
+    return parties
+
+
+@dataclass(frozen=True)
+class _Ouvert:
+    zones: Sequence[Zone]
+    rangees: Sequence[Rangee]
+
+
+def _reste_ouvert(
+    lues: Sequence[Ligne],
+    rang: int,
+    zones: Sequence[Zone],
+    rangees: Sequence[Rangee],
+    voulu: TableauAttendu,
+) -> _Ouvert | None:
+    """Vide si une fin est imprimée, juste après les lignes ou plus bas dans la page."""
+    fins = [x for x in lues[rang:] if _fini(x, voulu)]
+    if not rangees or any(not _REPORT.match(x.simple) for x in fins):
+        return None
+    return _Ouvert(zones, rangees)
+
+
+def _suivre(
+    lues: Sequence[Ligne], titres: int, zones: Sequence[Zone], voulu: TableauAttendu
+) -> tuple[list[Rangee], int]:
+    return tableau.lire(lues, titres, zones, _ouvreur(zones, voulu), lambda x: _fini(x, voulu))
+
+
+def _suite(
+    lues: Sequence[Ligne], ouvert: _Ouvert, voulu: TableauAttendu
+) -> tuple[list[Rangee], int, bool]:
+    """Lignes d'une page sans titres. Ce qui précède la première, comme un en-tête, est passé.
+
+    Le dernier résultat est faux si des colonnes manquent : la page peut porter autre chose.
+    """
+    zones, ouvre = ouvert.zones, _ouvreur(ouvert.zones, voulu)
+    modele = _remplies(ouvert.rangees, zones)
+    proche: int | None = None
+    for rang, ligne in enumerate(lues):
+        if _REPORT.match(ligne.simple):
             continue
-        rangees, rang = tableau.lire(
-            lues, rang, zones, min(2, chiffres), lambda ligne: _fini(ligne, voulu)
+        if _fini(ligne, voulu):
+            break
+        cellules = tableau.ranger(ligne.mots(0, len(ligne.texte)), zones)
+        # Un numéro de page ou une date en haut n'est pas une ligne : il faut autant de colonnes.
+        nettes = {i for i, ms in cellules.items() if _lisible(zones[i], ms, voulu)}
+        if not ouvre(cellules, None):
+            continue
+        if modele <= nettes:
+            return *_reprendre(lues, rang, zones, voulu), True
+        if proche is None and tableau.nombres(cellules, zones) >= 2:
+            proche = rang if 2 * len(modele & nettes) >= len(modele) else None
+    return (
+        (*_reprendre(lues, proche, zones, voulu), False) if proche is not None else ([], 0, False)
+    )
+
+
+def _reprendre(
+    lues: Sequence[Ligne], rang: int, zones: Sequence[Zone], voulu: TableauAttendu
+) -> tuple[list[Rangee], int]:
+    mots = lues[rang].mots(0, len(lues[rang].texte))
+    ouvre = _ouvreur(zones, voulu)
+    return tableau.suivre(lues, rang, mots, zones, ouvre, lambda x: _fini(x, voulu))
+
+
+def _remplies(rangees: Sequence[Rangee], zones: Sequence[Zone]) -> set[int]:
+    """Colonnes réglées qui sont remplies sur toutes les lignes déjà lues."""
+    return {i for i, z in enumerate(zones) if z.cle and all(r.cellules.get(i) for r in rangees)}
+
+
+def _lisible(zone: Zone, mots: Sequence[Mot], voulu: TableauAttendu) -> bool:
+    colonne = voulu.colonne(zone.cle or "")
+    if colonne is None or colonne.genre not in (GenreChamp.MONTANT, GenreChamp.DATE):
+        return True
+    champ = ChampAttendu(cle=colonne.cle, nom=colonne.nom, genre=colonne.genre)
+    texte = isoler(colonne.genre, " ".join(m.texte for m in mots))
+    return convertir(champ, texte, None)[0] is not None
+
+
+def _memes_bords(ouvert: _Ouvert, rangees: Sequence[Rangee]) -> bool:
+    """Les colonnes de nombres sont à la même place : c'est bien le même tableau."""
+    for i, zone in enumerate(ouvert.zones):
+        if zone.role != "quantite":
+            continue
+        avant, ici = (
+            [ms for r in lues if (ms := r.cellules.get(i))] for lues in (ouvert.rangees, rangees)
         )
-        trouvees += [_ranger(r, zones) for r in rangees]
-    return trouvees
+        if avant and ici and min(_ecart(avant, ici, cote) for cote in (0, 2)) > _DECALAGE:
+            return False
+    return True
+
+
+def _ecart(avant: Sequence[Sequence[Mot]], ici: Sequence[Sequence[Mot]], cote: int) -> float:
+    bord = min if cote == 0 else max
+    a, b = (median(bord(m.position[cote] for m in ms) for ms in x) for x in (avant, ici))
+    return abs(a - b)
+
+
+def _ouvreur(
+    zones: Sequence[Zone], voulu: TableauAttendu
+) -> Callable[[Cellules, Cellules | None], bool]:
+    """Dit si des cellules commencent une ligne du tableau."""
+    exceptions = [simplifier(x) for x in voulu.exceptions]
+    maitresse = next((i for i, z in enumerate(zones) if z.cle and z.cle == voulu.maitresse), None)
+    # Un tableau de noms seuls n'a aucun chiffre : chaque ligne imprimée est alors une ligne.
+    minimum = min(2, sum(c.genre in _CHIFFRES for c in voulu.colonnes))
+
+    def exclue(mots: Sequence[Mot]) -> bool:
+        texte = simplifier(" ".join(m.texte for m in mots)).strip(" .:;()")
+        return any(texte == x or re.match(rf"{re.escape(x)}(?!\w)", texte) for x in exceptions)
+
+    def ouvre(cellules: Cellules, avant: Cellules | None) -> bool:
+        premiers = cellules[min(cellules)]
+        if exclue(premiers):
+            return False
+        if maitresse is not None:
+            mots = cellules.get(maitresse, ())
+            chiffre = zones[maitresse].role != "quantite" or tableau.nombres(
+                {maitresse: mots}, zones
+            )
+            return bool(mots) and bool(chiffre) and not exclue(mots)
+        nombres = tableau.nombres(cellules, zones)
+        if nombres >= minimum:
+            return True
+        # « Transport 50,00 » : un libellé et un seul nombre, dans une colonne déjà remplie.
+        autres = [i for i in cellules if zones[i].role != "quantite"]
+        pleines = [i for i in cellules if tableau.nombres({i: cellules[i]}, zones)]
+        libre = avant is not None and not all(i in avant for i in pleines)
+        return nombres == 1 and bool(autres) and not libre
+
+    return ouvre
 
 
 def _ranger(rangee: Rangee, zones: Sequence[Zone]) -> _Mots:
@@ -137,6 +295,10 @@ def _zone(ligne: Ligne, debut: int, fin: int, colonne: ColonneAttendue) -> Zone:
     return Zone(role, titre, mots[0].position[0], mots[-1].position[2], colonne.cle)
 
 
+def _par_groupes(pages: Sequence[Page], voulu: TableauAttendu) -> list[_Partie]:
+    return [(page, lues, None) for page in pages if (lues := _par_groupe(page, voulu))]
+
+
 def _par_groupe(page: Page, voulu: TableauAttendu) -> list[_Mots]:
     contenu = tableau.redresser(page)
     fin = next((i for i, x in enumerate(contenu) if _fini(x, voulu)), len(contenu))
@@ -176,7 +338,9 @@ def _un_par_ligne(trouves: Sequence[Trouve]) -> list[Trouve]:
     return gardes
 
 
-def _convertir(colonne: ColonneAttendue, mots: Sequence[Mot], page: Page) -> Cellule:
+def _convertir(
+    colonne: ColonneAttendue, mots: Sequence[Mot], page: Page, doute: str | None
+) -> Cellule:
     lue = tableau.cellule(mots)
     if not mots:
         return lue.model_copy(update={"raison": ABSENTE if colonne.obligatoire else None})
@@ -184,4 +348,5 @@ def _convertir(colonne: ColonneAttendue, mots: Sequence[Mot], page: Page) -> Cel
     valeur, raison = convertir(champ, isoler(colonne.genre, lue.texte), page.langue)
     if valeur is not None and raison is None and (lue.score or 1) < _SEUIL:
         raison = INCERTAINE
+    raison = raison or doute
     return lue.model_copy(update={"valeur": valeur, "raison": raison, "page": page.numero})

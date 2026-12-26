@@ -5,7 +5,7 @@ L'en-tête donne les colonnes : aucun modèle n'est nécessaire, et chaque cellu
 
 import re
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from statistics import median
 
@@ -49,6 +49,10 @@ class Zone:
     droite: float
     cle: str | None = None
     """Colonne réglée par une personne."""
+
+
+Cellules = Mapping[int, Sequence[Mot]]
+"""Mots de chaque colonne remplie."""
 
 
 @dataclass
@@ -173,12 +177,36 @@ def lire(
     lues: Sequence[Ligne],
     entete: int,
     zones: Sequence[Zone],
-    minimum: int = 2,
+    ouvre: Callable[[Cellules, Cellules | None], bool] | None = None,
     fini: Callable[[Ligne], bool] = lambda ligne: _FIN.match(ligne.simple) is not None,
 ) -> tuple[list[Rangee], int]:
-    """`minimum` : colonnes de chiffres remplies à partir desquelles une ligne commence."""
-    rangees, rang = list[Rangee](), entete + 1
+    """`ouvre` : vrai si ces cellules commencent une ligne, d'après celles de la ligne d'avant."""
     premier = lues[entete].mots(0, len(lues[entete].texte))
+    return suivre(lues, entete + 1, premier, zones, ouvre or _deux_nombres(zones), fini)
+
+
+def _deux_nombres(zones: Sequence[Zone]) -> Callable[[Cellules, Cellules | None], bool]:
+    return lambda cellules, _: nombres(cellules, zones) >= 2
+
+
+def nombres(cellules: Cellules, zones: Sequence[Zone]) -> int:
+    """Colonnes de chiffres remplies."""
+    return sum(
+        zones[i].role in _CHIFFRES and any(_NOMBRE.search(m.texte) for m in ms)
+        for i, ms in cellules.items()
+    )
+
+
+def suivre(
+    lues: Sequence[Ligne],
+    rang: int,
+    premier: Sequence[Mot],
+    zones: Sequence[Zone],
+    ouvre: Callable[[Cellules, Cellules | None], bool],
+    fini: Callable[[Ligne], bool],
+) -> tuple[list[Rangee], int]:
+    """`premier` : mots juste au-dessus. Un grand blanc sous eux termine le tableau."""
+    rangees = list[Rangee]()
     hauteur = max(m.position[3] - m.position[1] for m in premier)
     bas = max(m.position[3] for m in premier)
     avant: dict[int, list[Mot]] | None = None
@@ -187,14 +215,9 @@ def lire(
         mots = ligne.mots(0, len(ligne.texte))
         if fini(ligne) or min(m.position[1] for m in mots) - bas > (_LIGNES_VIDES * hauteur):
             break
-        cellules = _ranger(mots, zones)
+        cellules = ranger(mots, zones)
         bas = max(m.position[3] for m in mots)
-        chiffres = sum(
-            1
-            for i, ms in cellules.items()
-            if zones[i].role in _CHIFFRES and any(_NOMBRE.search(m.texte) for m in ms)
-        )
-        if chiffres >= minimum:
+        if ouvre(cellules, rangees[-1].cellules if rangees else None):
             if avant:  # Un libellé commencé au-dessus de sa ligne de chiffres.
                 cellules = {i: avant.get(i, []) + cellules.get(i, []) for i in avant | cellules}
                 avant = None
@@ -208,7 +231,7 @@ def lire(
     return rangees, rang
 
 
-def _ranger(mots: Sequence[Mot], zones: Sequence[Zone]) -> dict[int, list[Mot]]:
+def ranger(mots: Sequence[Mot], zones: Sequence[Zone]) -> dict[int, list[Mot]]:
     cellules = dict[int, list[Mot]]()
     for mot in mots:
         cellules.setdefault(_place(mot, zones), []).append(mot)

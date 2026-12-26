@@ -365,6 +365,10 @@ class TableauAttendu(_Partie):
     colonnes: list[ColonneAttendue] = Field(min_length=1, max_length=20)
     fin: list[Court] = Field(default=[], max_length=20)
     """Textes qui terminent le tableau, en plus de « Total » et des mots habituels."""
+    maitresse: Cle | None = None
+    """Colonne qui ouvre une ligne dès qu'elle est remplie. Vide : Kalan regarde les nombres."""
+    exceptions: list[Court] = Field(default=[], max_length=20)
+    """Mots qui n'ouvrent jamais une ligne, comme une unité ou une devise."""
     page: Literal["toutes", "premiere", "derniere"] = "toutes"
     obligatoire: bool = False
 
@@ -375,6 +379,8 @@ class TableauAttendu(_Partie):
             raise ValueError("Deux colonnes ont la même clé")
         if self.lecture == "groupe" and self.colonnes[0].recherche is None:
             raise ValueError("Le premier élément d'un groupe répété a besoin d'une recherche")
+        if self.maitresse is not None and self.maitresse not in cles:
+            raise ValueError("La colonne qui ouvre une ligne n'existe pas dans ce tableau")
         return self
 
     def colonne(self, cle: str) -> ColonneAttendue | None:
@@ -402,6 +408,8 @@ class TypeAttendu(_Partie):
     """Titres imprimés en haut du document."""
     mots: list[Court] = Field(default=[], max_length=100)
     """Mots ou expressions typiques."""
+    interdits: list[Court] = Field(default=[], max_length=50)
+    """Textes qui excluent ce type s'ils sont imprimés en haut du document, comme « Avoir »."""
     champs: list[ChampAttendu] = Field(default=[], max_length=200)
     tableaux: list[TableauAttendu] = Field(default=[], max_length=10)
     controles: list[Regle] = Field(default=[], max_length=100)
