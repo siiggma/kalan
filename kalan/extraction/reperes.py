@@ -15,7 +15,10 @@ from kalan.types import Ancre, ChampAttendu, Exactitude, Repere
 SANS_REPERE = "Aucune valeur à la bonne place par rapport au repère"
 REPERE_ABSENT = "Aucun repère de ce champ n'est imprimé sur la page, à confirmer"
 ANCRE_ABSENTE = "Repère de la zone introuvable : zone lue à sa place d'origine, à confirmer"
+ANCRE_DE_SECOURS = "Repère habituel de la zone introuvable : un autre a servi, à confirmer"
 _MM = 25.4 / 72
+_ACCORD_SECOURS = 3.0
+"""En millimètres. Deux repères de secours d'accord valent le repère habituel."""
 _LIGNE = 0.6
 """En hauteurs de mot. En dessous, deux textes sont sur la même ligne."""
 _COLLE = 0.005
@@ -220,10 +223,24 @@ def deplacer(zone: Position, ancre: Ancre, page: Page) -> Position | None:
 
 
 def zone_sur(page: Page, champ: ChampAttendu) -> Position | None:
+    return suivre(page, champ)[0]
+
+
+def suivre(page: Page, champ: ChampAttendu) -> tuple[Position | None, str | None]:
+    """La zone à sa place sur cette page, et le doute qu'elle laisse."""
     if champ.zone is None or champ.ancre is None:
-        return champ.zone
-    return deplacer(champ.zone, champ.ancre, page) or champ.zone
+        return champ.zone, None
+    if ici := deplacer(champ.zone, champ.ancre, page):
+        return ici, None
+    places = [p for a in champ.secours if (p := deplacer(champ.zone, a, page))]
+    if not places:
+        return champ.zone, ANCRE_ABSENTE
+    for rang, place in enumerate(places):
+        if any(_ecart_de_place(page, place, autre) <= _ACCORD_SECOURS for autre in places[:rang]):
+            return place, None
+    return places[0], ANCRE_DE_SECOURS
 
 
-def ancre_absente(page: Page, champ: ChampAttendu) -> bool:
-    return bool(champ.zone and champ.ancre and not trouver(page, champ.ancre.texte))
+def _ecart_de_place(page: Page, a: Position, b: Position) -> float:
+    (xa, ya), (xb, yb) = _milieu(a), _milieu(b)
+    return math.hypot((xa - xb) * page.largeur, (ya - yb) * page.hauteur) * _MM

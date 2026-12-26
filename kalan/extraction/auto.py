@@ -24,7 +24,17 @@ _EXEMPLES_MAX = 10
 _LIBELLES_MAX = 5
 _MARGE_X, _MARGE_Y = 0.01, 0.004
 _CHAMPS_MAX = 40
-_REGLES = ("libelles", "cote", "zone", "ancre", "reperes", "recherches", "choix", "forme")
+_REGLES = (
+    "libelles",
+    "cote",
+    "zone",
+    "ancre",
+    "secours",
+    "reperes",
+    "recherches",
+    "choix",
+    "forme",
+)
 
 
 @dataclass(frozen=True)
@@ -196,7 +206,9 @@ def _zone(nu: ChampAttendu, exemples: Sequence[Exemple], forme: str) -> ChampAtt
     ancres = proposer_ancres(page, zone, [e.pages for e in exemples[1:]])
     if not ancres:
         return None
-    return nu.model_copy(update={"zone": zone, "ancre": ancres[0], "forme": forme})
+    return nu.model_copy(
+        update={"zone": zone, "ancre": ancres[0], "secours": ancres[1:4], "forme": forme}
+    )
 
 
 def detecter(pages: Sequence[Page], pris: Sequence[str] = ()) -> list[Detecte]:

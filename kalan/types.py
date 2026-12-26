@@ -297,6 +297,8 @@ class ChampAttendu(_SurDesPages):
     """Partie de la page où la valeur se trouve. Vide : toute la page."""
     ancre: Ancre | None = None
     """La zone se déplace avec ce repère. Vide : elle reste fixe dans la page."""
+    secours: list[Ancre] = Field(default=[], max_length=5)
+    """Repères que la zone suit, dans l'ordre, quand `ancre` n'est pas imprimé."""
     exclusions: list[Exclusion] = Field(default=[], max_length=10)
     """Parties de la page où ne rien chercher."""
     reperes: list[Repere] = Field(default=[], max_length=10)

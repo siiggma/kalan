@@ -44,7 +44,13 @@ LOIN_DU_REPERE = "Valeur un peu loin de sa place habituelle, à confirmer"
 SANS_REPONSE = "Aucune recherche ne donne de valeur"
 PLUSIEURS = "Plusieurs valeurs possibles dans le document"
 SANS_LIBELLE = "Libellé introuvable : valeur lue dans la zone, à confirmer"
+DEPASSE = "Le texte continue après le cadre : agrandissez-le, ou confirmez"
 _LIGNES_VOISINES = 2
+_LOIN = 15.0
+"""En hauteurs de libellé. Plus loin, « en dessous » ne veut plus rien dire."""
+_DECALE = 3.0
+"""En hauteurs de libellé, entre les bords d'un libellé et d'une valeur mal alignés."""
+_ELOIGNEE = 0.8
 _INTERLIGNE = 1.2
 """En hauteurs de mot, entre les deux lignes d'un même libellé."""
 
@@ -263,7 +269,11 @@ def _par_libelle(
             if champ.manuscrit:
                 continue
             if champ.ancre:
-                update = {"zone": reperes.zone_sur(page, champ), "ancre": None}
+                update: dict[str, object] = {
+                    "zone": reperes.zone_sur(page, champ),
+                    "ancre": None,
+                    "secours": [],
+                }
                 champ = champ.model_copy(update=update)
             if candidat := _lire_valeur(page, contenu, libelle, libelles, champ):
                 mots = libelle.mots(contenu)
@@ -539,11 +549,11 @@ def _lire_valeur(
         return None
     voisine = _ligne_voisine(page, contenu, libelle, libelles, champ, champ.cote == "dessus")
     if voisine is None:
-        return None
+        return _eloignee(page, contenu, libelle, libelles, champ, _ELOIGNEE * facteur)
     score = _AILLEURS if champ.cote == "dessus" else _EN_DESSOUS
     if champ.cote != "dessus" and _est_un_titre(champ, contenu, libelle, voisine):
         score = _TITRE
-    return _valeur(
+    trouve = _valeur(
         voisine,
         0,
         len(voisine.texte),
@@ -552,6 +562,52 @@ def _lire_valeur(
         score * facteur,
         libelle.rang,
     )
+    return trouve or _eloignee(page, contenu, libelle, libelles, champ, _ELOIGNEE * facteur)
+
+
+def _eloignee(
+    page: Page,
+    contenu: Sequence[Ligne],
+    libelle: Libelle,
+    libelles: Sequence[Libelle],
+    champ: ChampAttendu,
+    score: float,
+) -> Candidat | None:
+    """La personne a réglé « en dessous » ou « au-dessus » : la valeur peut être plus loin.
+
+    « Total », « en euros », puis « 90,00 » : les lignes d'un autre genre sont passées.
+    """
+    porteurs = contenu[libelle.ligne].mots(libelle.debut, libelle.fin)
+    if champ.cote not in ("dessous", "dessus") or not porteurs:
+        return None
+    ici = reperes.boite(porteurs)
+    hauteur = max(m.position[3] - m.position[1] for m in porteurs)
+    marge = _DECALE * hauteur * (page.hauteur / page.largeur if page.largeur else 1.0)
+    blanc = marge / _DECALE
+    titres = [
+        m.position
+        for m in contenu[libelle.ligne].mots(0, len(contenu[libelle.ligne].texte))
+        if m.position[0] > ici[2] + blanc or m.position[2] < ici[0] - blanc
+    ]
+    pris = {m.id for x in libelles for ou, a, b in x.places for m in contenu[ou].mots(a, b)}
+    possibles = []
+    for ligne in contenu:
+        for groupe in _colonnes(ligne):
+            la = reperes.boite(groupe)
+            ecart = la[1] - ici[3] if champ.cote == "dessous" else ici[1] - la[3]
+            decalage = max(la[0] - ici[2], ici[0] - la[2], 0.0)
+            if not -hauteur / 2 <= ecart <= _LOIN * hauteur or decalage > marge:
+                continue
+            # Une valeur décalée, sous le titre d'une autre colonne, est à cette colonne.
+            ailleurs = decalage and any(t[0] < la[2] and t[2] > la[0] for t in titres)
+            if not ailleurs and not any(m.id in pris for m in groupe):
+                possibles.append((ecart, decalage, ligne.page, groupe))
+    for _, _, numero, groupe in sorted(possibles, key=lambda x: x[:2]):
+        voisine = assembler(numero, groupe, 0.0)
+        fin = len(voisine.texte)
+        if lu := _valeur(voisine, 0, fin, champ, page.langue, score, libelle.rang):
+            return lu
+    return None
 
 
 def _a_droite(
@@ -603,15 +659,16 @@ def _a_gauche(
 
 def _lire_zone(page: Page, contenu: Sequence[Ligne], champ: ChampAttendu) -> list[Candidat]:
     """Sans libellé trouvé, la zone seule donne la valeur. Un libellé manquant laisse un doute."""
-    zone = reperes.zone_sur(page, champ)
+    zone, doute = reperes.suivre(page, champ)
     assert zone is not None
-    doute = reperes.ANCRE_ABSENTE if reperes.ancre_absente(page, champ) else None
     if champ.libelles and doute is None:
         doute = SANS_LIBELLE
     if champ.genre is GenreChamp.TEXTE:
         # Une adresse tient souvent sur plusieurs lignes.
         mots = [m for m in page.mots if dedans(m, zone)]
         lues = [assembler(page.numero, mots, 0.0)] if mots else []
+        if doute is None and any(_depasse(ligne, zone) for ligne in contenu):
+            doute = DEPASSE
     else:
         lues = list(contenu)
     trouves = []
@@ -626,6 +683,15 @@ def _lire_zone(page: Page, contenu: Sequence[Ligne], champ: ChampAttendu) -> lis
             trouves.append(replace(lu, page=page.numero))
             debut = max(place[1], debut + 1)
     return trouves
+
+
+def _depasse(ligne: Ligne, zone: Position) -> bool:
+    """Un nom plus long que sur l'exemple serait coupé sans que personne ne le voie."""
+    for groupe in _colonnes(ligne):
+        for mot, suivant in pairwise(groupe):
+            if dedans(mot, zone) and not dedans(suivant, zone):
+                return True
+    return False
 
 
 def _ligne_voisine(

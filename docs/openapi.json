@@ -870,6 +870,15 @@
       "title": "Script",
       "type": "string"
      },
+     "secours": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Ancre"
+      },
+      "maxItems": 5,
+      "title": "Secours",
+      "type": "array"
+     },
      "seuil": {
       "default": 0.9,
       "maximum": 1.0,
@@ -1133,6 +1142,15 @@
       "maxLength": 20000,
       "title": "Script",
       "type": "string"
+     },
+     "secours": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Ancre"
+      },
+      "maxItems": 5,
+      "title": "Secours",
+      "type": "array"
      },
      "seuil": {
       "default": 0.9,
