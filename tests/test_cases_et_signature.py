@@ -176,3 +176,16 @@ def test_un_formulaire_lu_de_bout_en_bout(moteur: Kalan, tmp_path: object, signe
     assert lire(regler("liste", **options), ici).valeur == "Retraité"
     voulu = _signature(zone=(0.45, 0.74, 1, 0.9))
     assert lire(voulu, ici).valeur == ("oui" if signe else "non")
+
+
+@pytest.mark.parametrize("cote", [20, 34, 52])
+def test_des_petites_et_des_grandes_cases(cote: int) -> None:
+    image = Image.new("RGB", (1654, 2339), "white")
+    dessin = ImageDraw.Draw(image)
+    for x, coche in ((200, True), (600, False)):
+        dessin.rectangle((x, 400, x + cote, 400 + cote), outline="black", width=3)
+        if coche:
+            dessin.line((x + 6, 406, x + cote - 6, 394 + cote), fill="black", width=3)
+            dessin.line((x + cote - 6, 406, x + 6, 394 + cote), fill="black", width=3)
+    trouvees = sorted(dessins.cases(np.asarray(image).copy()), key=lambda c: c.position[0])
+    assert [c.cochee for c in trouvees] == [True, False]

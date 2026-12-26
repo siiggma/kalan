@@ -20,8 +20,8 @@ _CODES_MAX = 50
 _TEXTE_MAX = 2000
 _HAUTEUR_A4 = 2339
 """Pixels à 200 points par pouce. Les tailles ci-dessous sont données pour cette hauteur."""
-_CASE = (18, 48)
-"""Côté d'une case, de 2,3 à 6 mm."""
+_CASE = (18, 64)
+"""Côté d'une case, de 2,3 à 8 mm, bords compris."""
 _CARREE = 1.33
 _BORD_PLEIN = 0.75
 _COCHEE, _VIDE = 0.1, 0.04
@@ -113,7 +113,7 @@ def cases(image: Image) -> list[Case]:
         libre = encre[y + haut * 2 // 5 : y + haut * 3 // 4, x + large + 2 :][:, : large // 5]
         if libre.any():
             continue
-        bord = max(3, large // 5)
+        bord = max(3, round(6 * echelle), large // 5)
         part = float((encre[y + bord : y + haut - bord, x + bord : x + large - bord] > 0).mean())
         cochee = True if part >= _COCHEE else False if part <= _VIDE else None
         place = _position(x, y, x + large, y + haut, largeur, hauteur)
