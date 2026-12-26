@@ -58,7 +58,7 @@ MOTIFS = {
     GenreChamp.NUMERO: r"[^\W_](?:[\w/.\-]*[^\W_])?",
     # Un taux comme « 18 % » n'est pas un montant, ni le jour d'une date comme « 24/12/2026 ».
     GenreChamp.MONTANT: r"(?<![\w.,/])[+-]?"
-    # « 1187 700 » ou « 10 442740 » : l'OCR a perdu une espace. Le nombre est pris en entier.
+    # « 1234 500 » ou « 10 123450 » : l'OCR a perdu une espace. Le nombre est pris en entier.
     r"(?:(?=[ \d]*\d{4})\d{1,6}(?:[ \u202f\u00a0]\d{3,6})+(?:[.,]\d{1,2})?(?!\d| \d)"
     r"|\d{1,3}(?:[ .,\u202f\u00a0']\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,3})?)"
     r"(?![\w/]|[.,]\d| ?%)",
