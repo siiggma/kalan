@@ -11,7 +11,8 @@ from kalan.modeles import Case, CodeBarres, Mot, Position, Trait
 from kalan.ocr import Image
 
 _technique = logging.getLogger(__name__)
-_FONCE = 140
+_FONCE = 190
+"""Les filets d'un tableau sont souvent gris clair."""
 _LONGUEUR = 0.04
 """En part du plus grand côté. Un trait plus court est souvent une lettre."""
 _EPAISSEUR = 0.004

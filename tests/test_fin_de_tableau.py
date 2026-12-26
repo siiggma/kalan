@@ -5,6 +5,7 @@ from test_suite_de_tableau import _lire, _raisons, _valeurs
 from test_tableau import CLOU, ENTETE, TOTAL, VIS, Rangee, _page, _textes
 
 from kalan.extraction import tableau
+from kalan.modeles import Page, Trait
 
 REGLEMENT = [("Mode", 5), ("de", 9), ("règlement", 11), (":", 19), ("Chèque", 21)]
 CONDITIONS = [("Conditions", 5), (":", 14), ("Paiement", 16), ("comptant", 24)]
@@ -58,3 +59,61 @@ def test_un_nombre_dans_un_libelle_reste_dans_le_libelle() -> None:
     entete = [("Désignation", 8), ("Unité", 24), ("Qté", 50), ("Montant", 88)]
     (trouve,) = tableau.chercher([_page(entete, [*boite[:4], ("lot", 24), *boite[4:]])])
     assert _textes(trouve) == [["Vis boîte de 50", "lot", "4", "30,00"]]
+
+
+BAS = 0.2 + 2 * 0.03 + 0.02
+"""Sous la ligne « Clou »."""
+INCONNU = [("Visa", 64), ("caisse", 69), ("33,00", 88)]
+
+
+def _filets(bas: float, *places: float) -> list[Trait]:
+    return [Trait(sens="vertical", position=(x, 0.21, x + 0.001, bas)) for x in places]
+
+
+def _articles(page: Page) -> list[str | None]:
+    return [ligne[0] for ligne in _valeurs(_lire(page))]
+
+
+def test_le_bas_du_cadre_termine_le_tableau_sans_aucun_mot_connu() -> None:
+    acompte = [("Avance", 8), ("versée", 15), ("33,00", 88)]
+    page = _page(ENTETE, VIS, CLOU, acompte)
+    assert _articles(page) == ["Vis inox", "Clou", "Avance versée"]
+    page.traits = _filets(BAS, 0.05, 0.48, 0.55, 0.95)
+    assert _articles(page) == ["Vis inox", "Clou"]
+
+
+def test_un_cadre_mal_lu_ne_fait_perdre_aucune_ligne_complete() -> None:
+    page = _page(ENTETE, VIS, CLOU, VIS, TOTAL)
+    page.traits = _filets(BAS, 0.05, 0.48, 0.55, 0.95)
+    assert _articles(page) == ["Vis inox", "Clou", "Vis inox"]
+
+
+def test_des_filets_en_desaccord_ne_font_pas_un_cadre() -> None:
+    page = _page(ENTETE, VIS, CLOU)
+    entete = tableau.redresser(page)[0]
+    zones = tableau._colonnes(entete)
+    assert zones
+    page.traits = [*_filets(0.25, 0.05), *_filets(0.4, 0.48), *_filets(0.6, 0.95)]
+    assert tableau.bas_du_cadre(page, entete, zones) is None
+    # Deux morceaux du même filet, puis le bloc des totaux plus bas que le cadre.
+    page.traits = [*_filets(0.24, 0.48), Trait(sens="vertical", position=(0.48, 0.245, 0.481, BAS))]
+    page.traits += [*_filets(BAS, 0.05, 0.55), *_filets(0.6, 0.95)]
+    assert tableau.bas_du_cadre(page, entete, zones) == BAS
+
+
+def test_une_ligne_d_une_autre_forme_termine_le_tableau() -> None:
+    assert _articles(_page(ENTETE, VIS, CLOU, INCONNU)) == ["Vis inox", "Clou"]
+
+
+def test_une_note_au_milieu_ne_coupe_pas_le_tableau() -> None:
+    assert _articles(_page(ENTETE, VIS, CLOU, INCONNU, VIS)) == ["Vis inox", "Clou", "Vis inox"]
+
+
+def test_un_blanc_inhabituel_termine_le_tableau() -> None:
+    port = [("Port", 8), ("33,00", 88)]
+    assert _articles(_page(ENTETE, VIS, CLOU, port)) == ["Vis inox", "Clou", "Port"]
+    page = _page(ENTETE, VIS, CLOU, port)
+    for mot in page.mots[-2:]:
+        gauche, haut, droite, bas = mot.position
+        mot.position = (gauche, haut + 0.01, droite, bas + 0.01)
+    assert _articles(page) == ["Vis inox", "Clou"]

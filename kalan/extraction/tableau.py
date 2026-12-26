@@ -58,6 +58,13 @@ _LIGNES_VIDES = 4.0
 """En hauteurs de ligne. Un blanc plus grand sous la dernière ligne termine le tableau."""
 _DETACHE = 2.0
 """En hauteurs de ligne. La suite d'un libellé est plus serrée que cela."""
+_MOT = re.compile(r"[^\W\d_]{2,}")
+_DEVISE = re.compile(r"\b(?:f?cfa|xof|eur|euros?|ht|ttc)\b")
+_MEME_FILET = 0.008
+"""En part de la page. Un filet vertical est souvent lu en plusieurs morceaux."""
+_COUPURE = 0.03
+_BLANC = 0.2
+"""En hauteurs de ligne, en plus du plus grand blanc déjà vu entre deux lignes."""
 
 
 @dataclass
@@ -92,7 +99,7 @@ def _dans(page: Page) -> list[Tableau]:
         if zones is None:
             rang += 1
             continue
-        rangees, rang = lire(lues, rang, zones)
+        rangees, rang = lire(lues, rang, zones, cadre=bas_du_cadre(page, lues[rang], zones))
         if rangees:
             trouves.append(assembler_tableau(page.numero, zones, rangees))
     return trouves
@@ -222,10 +229,12 @@ def lire(
     zones: Sequence[Zone],
     ouvre: Callable[[Cellules, Cellules | None], bool] | None = None,
     fini: Callable[[Ligne], bool] | None = None,
+    cadre: float | None = None,
 ) -> tuple[list[Rangee], int]:
     """`ouvre` : vrai si ces cellules commencent une ligne, d'après celles de la ligne d'avant."""
     premier = lues[entete].mots(0, len(lues[entete].texte))
-    return suivre(lues, entete + 1, premier, zones, ouvre or _deux_nombres(zones), fini or _fini)
+    ouvre = ouvre or _deux_nombres(zones)
+    return suivre(lues, entete + 1, premier, zones, ouvre, fini or _fini, cadre)
 
 
 def _fini(ligne: Ligne) -> bool:
@@ -246,6 +255,70 @@ def nombres(cellules: Cellules, zones: Sequence[Zone]) -> int:
     )
 
 
+def bas_du_cadre(page: Page, debut: Ligne, zones: Sequence[Zone]) -> float | None:
+    """Où finissent les filets verticaux qui séparent les colonnes. Vide sans cadre net.
+
+    Ceux du bloc des totaux descendent parfois plus bas : la moitié des filets doit être d'accord.
+    """
+    mots = debut.mots(0, len(debut.texte))
+    haut, bas = min(m.position[1] for m in mots), max(m.position[3] for m in mots)
+    hauteur = bas - haut
+    gauche, droite = zones[0].gauche - 0.05, zones[-1].droite + 0.05
+    filets = list[list[float]]()
+    """Place, haut et bas de chacun."""
+    for t in sorted(page.traits, key=lambda t: t.position[1]):
+        x, y, _, fin = t.position
+        if t.sens != "vertical" or not gauche <= x <= droite or fin <= bas:
+            continue
+        meme = next(
+            (f for f in filets if abs(f[0] - x) <= _MEME_FILET and y - f[2] <= _COUPURE), None
+        )
+        if meme:
+            meme[0], meme[2] = x, max(meme[2], fin)
+        elif y <= bas + 2 * hauteur:
+            filets.append([x, y, fin])
+    if len(filets) < 2:
+        return None
+    fins = [f[2] for f in filets]
+    fin = max(fins, key=lambda b: (sum(abs(b - a) <= hauteur for a in fins), b))
+    accord = sum(abs(fin - a) <= hauteur for a in fins)
+    return fin if accord >= max(2, len(fins) / 2) else None
+
+
+class _Forme:
+    """Ce que toutes les lignes lues ont en commun."""
+
+    def __init__(self, rangees: Sequence[Rangee], zones: Sequence[Zone]) -> None:
+        toutes = range(len(zones))
+        self.pleines = {i for i in toutes if all(r.cellules.get(i) for r in rangees)}
+        self.chiffrees = {
+            i
+            for i in toutes
+            if zones[i].role in _CHIFFRES
+            and not any(_a_un_mot(r.cellules.get(i, ())) for r in rangees)
+        }
+
+    def suivie(self, cellules: Cellules) -> bool:
+        return self.pleines <= cellules.keys() and not self._mots_deplaces(cellules)
+
+    def etrangere(self, cellules: Cellules, espacee: bool) -> bool:
+        """Plusieurs colonnes vides, et « TVA » sous les prix ou un blanc inhabituel au-dessus.
+
+        « Transport 50,00 », serré sous les autres lignes, reste une ligne.
+        """
+        vides = len(self.pleines - cellules.keys())
+        if vides < max(1, round(len(self.pleines) / 3)):
+            return False
+        return espacee or self._mots_deplaces(cellules)
+
+    def _mots_deplaces(self, cellules: Cellules) -> bool:
+        return any(_a_un_mot(cellules.get(i, ())) for i in self.chiffrees)
+
+
+def _a_un_mot(mots: Sequence[Mot]) -> bool:
+    return any(_MOT.search(_DEVISE.sub("", simplifier(m.texte))) for m in mots)
+
+
 def suivre(
     lues: Sequence[Ligne],
     rang: int,
@@ -253,19 +326,36 @@ def suivre(
     zones: Sequence[Zone],
     ouvre: Callable[[Cellules, Cellules | None], bool],
     fini: Callable[[Ligne], bool],
+    cadre: float | None = None,
 ) -> tuple[list[Rangee], int]:
-    """`premier` : mots juste au-dessus. Un grand blanc sous eux termine le tableau."""
+    """`premier` : mots juste au-dessus. Un grand blanc sous eux termine le tableau.
+
+    `cadre` : bas du cadre dessiné.
+    """
     rangees = list[Rangee]()
     hauteur = max(m.position[3] - m.position[1] for m in premier)
     bas = max(m.position[3] for m in premier)
     avant: dict[int, list[Mot]] | None = None
     detache = False
+    blanc = 0.0
+    """Le plus grand entre deux lignes déjà gardées."""
     while rang < len(lues):
         ligne = lues[rang]
         mots = ligne.mots(0, len(ligne.texte))
         if fini(ligne) or min(m.position[1] for m in mots) - bas > (_LIGNES_VIDES * hauteur):
             break
         cellules = ranger(mots, zones)
+        ici = min(m.position[1] for m in mots) - bas
+        # Deux lignes lues au moins : l'écart sous les titres ne suffit pas comme exemple.
+        espacee = len(rangees) >= 2 and ici > blanc + _BLANC * hauteur
+        if rangees and _dehors(mots, cellules, _Forme(rangees, zones), cadre, espacee):
+            suite = _reprise(lues, rang + 1, mots, _Forme(rangees, zones), zones, fini)
+            if suite is None:
+                break
+            bas = max(m.position[3] for m in lues[suite - 1].mots(0, len(lues[suite - 1].texte)))
+            rang = suite
+            continue
+        blanc = max(blanc, ici)
         # Un pied de page, plus loin sous la dernière ligne, n'est la suite d'aucun libellé.
         detache = detache or min(m.position[1] for m in mots) - bas > _DETACHE * hauteur
         bas = max(m.position[3] for m in mots)
@@ -284,6 +374,41 @@ def suivre(
             avant = cellules
         rang += 1
     return rangees, rang
+
+
+def _dehors(
+    mots: Sequence[Mot],
+    cellules: Cellules,
+    forme: _Forme,
+    cadre: float | None,
+    espacee: bool,
+) -> bool:
+    if cadre is not None and sum(_milieu(m) > cadre for m in mots) * 2 > len(mots):
+        # Un filet mal lu ne doit pas faire perdre une vraie ligne.
+        return not forme.suivie(cellules)
+    return forme.etrangere(cellules, espacee)
+
+
+def _reprise(
+    lues: Sequence[Ligne],
+    rang: int,
+    avant: Sequence[Mot],
+    forme: _Forme,
+    zones: Sequence[Zone],
+    fini: Callable[[Ligne], bool],
+) -> int | None:
+    """La prochaine ligne qui a la forme des autres : une note au milieu ne coupe pas le tableau."""
+    bas = max(m.position[3] for m in avant)
+    hauteur = max(m.position[3] - m.position[1] for m in avant)
+    for i in range(rang, len(lues)):
+        mots = lues[i].mots(0, len(lues[i].texte))
+        if fini(lues[i]) or min(m.position[1] for m in mots) - bas > _LIGNES_VIDES * hauteur:
+            return None
+        cellules = ranger(mots, zones)
+        if forme.suivie(cellules) and nombres(cellules, zones):
+            return i
+        bas = max(m.position[3] for m in mots)
+    return None
 
 
 def ranger(mots: Sequence[Mot], zones: Sequence[Zone]) -> dict[int, list[Mot]]:

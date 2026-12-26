@@ -104,7 +104,7 @@ def _par_titres(pages: Sequence[Page], voulu: TableauAttendu) -> list[_Partie]:
         entetes = {i: zones for i, x in enumerate(lues) if (zones := _colonnes(x, voulu))}
         doute = None
         if ouvert and not entetes:
-            rangees, rang, sure = _suite(lues, ouvert, voulu)
+            rangees, rang, sure = _suite(page, lues, ouvert, voulu)
             if rangees:
                 doute = None if sure and _memes_bords(ouvert, rangees) else SUITE
                 trouvees = [_ranger(r, ouvert.zones) for r in rangees]
@@ -119,7 +119,7 @@ def _par_titres(pages: Sequence[Page], voulu: TableauAttendu) -> list[_Partie]:
             # « Report 30,00 » sous les titres répète le bas de la page d'avant.
             while rang + 1 < len(lues) and _reporte(lues[rang + 1]):
                 rang += 1
-            rangees, rang = _suivre(lues, rang, zones, voulu)
+            rangees, rang = _suivre(page, lues, rang, zones, voulu)
             trouvees += [_ranger(r, zones) for r in rangees]
             ouvert = _reste_ouvert(lues, rang, zones, rangees, voulu)
         if trouvees:
@@ -147,13 +147,19 @@ def _reste_ouvert(
 
 
 def _suivre(
-    lues: Sequence[Ligne], titres: int, zones: Sequence[Zone], voulu: TableauAttendu
+    page: Page,
+    lues: Sequence[Ligne],
+    titres: int,
+    zones: Sequence[Zone],
+    voulu: TableauAttendu,
 ) -> tuple[list[Rangee], int]:
-    return tableau.lire(lues, titres, zones, _ouvreur(zones, voulu), lambda x: _fini(x, voulu))
+    cadre = tableau.bas_du_cadre(page, lues[titres], zones)
+    ouvre = _ouvreur(zones, voulu)
+    return tableau.lire(lues, titres, zones, ouvre, lambda x: _fini(x, voulu), cadre)
 
 
 def _suite(
-    lues: Sequence[Ligne], ouvert: _Ouvert, voulu: TableauAttendu
+    page: Page, lues: Sequence[Ligne], ouvert: _Ouvert, voulu: TableauAttendu
 ) -> tuple[list[Rangee], int, bool]:
     """Lignes d'une page sans titres. Ce qui précède la première, comme un en-tête, est passé.
 
@@ -173,22 +179,29 @@ def _suite(
         if not ouvre(cellules, None):
             continue
         if modele <= nettes:
-            return *_reprendre(lues, rang, zones, voulu), True
+            return *_reprendre(page, lues, rang, zones, voulu), True
         # « Facture F-12 du 13/05/2026 (suite) » a des chiffres, mais pas de montant lisible.
         lisible = len(nettes) == len(cellules)
         if proche is None and lisible and tableau.nombres(cellules, zones) >= 2:
             proche = rang if 2 * len(modele & nettes) >= len(modele) else None
     return (
-        (*_reprendre(lues, proche, zones, voulu), False) if proche is not None else ([], 0, False)
+        (*_reprendre(page, lues, proche, zones, voulu), False)
+        if proche is not None
+        else ([], 0, False)
     )
 
 
 def _reprendre(
-    lues: Sequence[Ligne], rang: int, zones: Sequence[Zone], voulu: TableauAttendu
+    page: Page,
+    lues: Sequence[Ligne],
+    rang: int,
+    zones: Sequence[Zone],
+    voulu: TableauAttendu,
 ) -> tuple[list[Rangee], int]:
     mots = lues[rang].mots(0, len(lues[rang].texte))
     ouvre = _ouvreur(zones, voulu)
-    return tableau.suivre(lues, rang, mots, zones, ouvre, lambda x: _fini(x, voulu))
+    cadre = tableau.bas_du_cadre(page, lues[rang], zones)
+    return tableau.suivre(lues, rang, mots, zones, ouvre, lambda x: _fini(x, voulu), cadre)
 
 
 def _remplies(rangees: Sequence[Rangee], zones: Sequence[Zone]) -> set[int]:
