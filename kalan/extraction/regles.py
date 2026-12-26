@@ -11,7 +11,7 @@ from itertools import pairwise, product
 
 import regex
 
-from kalan.extraction import blocs, dates, groupes, recherche, reperes
+from kalan.extraction import blocs, dates, groupes, images, recherche, reperes
 from kalan.extraction.candidat import DOUTE, Candidat, Lues
 from kalan.extraction.conversion import DELAI, convertir, respecte
 from kalan.extraction.juge import Juge
@@ -21,10 +21,12 @@ from kalan.modeles import Champ, Mot, Page, Position
 from kalan.texte import Ligne, assembler, lignes, occurrences, ressemble, simplifier
 from kalan.types import (
     ChampAttendu,
+    ParCase,
     ParCodeBarres,
     ParGroupe,
     ParLibelle,
     ParParagraphe,
+    ParSignature,
     Recherche,
     TypeAttendu,
 )
@@ -202,6 +204,9 @@ def _etapes(
             par_libelle += _lire_zone(page, contenu, champ)
     if champ.reperes and par_libelle:
         vus.add(champ.cle)
+    if champ.sur_image:
+        # Le libellé donnerait la première option imprimée, cochée ou non.
+        par_libelle = []
     etapes = [_selon_les_reperes(par_libelle, champ, pages)]
     # Un script peut encore écarter une réponse sûre : toutes les recherches sont alors utiles.
     toutes = toutes or bool(champ.script)
@@ -211,7 +216,8 @@ def _etapes(
         nouveaux = _par_recherche(lues, champ, voulue, pages)
         if nouveaux:
             vus.add(champ.cle)
-        nouveaux = _selon_les_reperes(nouveaux, champ, pages)
+        if not isinstance(voulue, ParSignature):
+            nouveaux = _selon_les_reperes(nouveaux, champ, pages)
         etapes.append([replace(c, recherche=rang) for c in nouveaux])
     return etapes
 
@@ -273,6 +279,8 @@ def _par_recherche(
     if isinstance(voulue, ParLibelle):
         seul = champ.model_copy(update={"libelles": voulue.libelles, "cote": voulue.cote})
         return _par_libelle(lues, [seul], pages)[0][champ.cle]
+    if isinstance(voulue, ParCase | ParSignature):
+        return images.chercher(_pages_utiles(lues, champ, pages), champ, voulue)
     trouves = []
     for page, contenu in _pages_utiles(lues, champ, pages):
         zone = reperes.zone_sur(page, champ)

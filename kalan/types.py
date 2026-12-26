@@ -222,6 +222,28 @@ class ParCodeBarres(_Recherche):
     """Forme que le contenu doit respecter, pour choisir entre plusieurs codes."""
 
 
+class ParCase(_Recherche):
+    """Case cochée à côté d'un texte.
+
+    Pour une liste : chaque option a sa case. Pour « oui ou non » : une case près d'un des
+    libellés, ou une case pour « Oui » et une autre pour « Non ».
+    """
+
+    sorte: Literal["case"] = "case"
+    libelles: list[Court] = Field(default=[], max_length=30)
+    """Pour « oui ou non » : textes à côté de la case. Vide : les libellés du champ."""
+    cote: Literal["auto", "gauche", "droite"] = "auto"
+    """Place de la case par rapport à son texte."""
+
+
+class ParSignature(_Recherche):
+    """Une signature, ou un tampon, est présente dans la zone du champ ou près de ses repères."""
+
+    sorte: Literal["signature"] = "signature"
+    largeur: Annotated[float, Field(ge=2, le=100)] = 8
+    """En millimètres. Un trait de stylo plus petit ne compte pas."""
+
+
 Element = Annotated[
     ParMotif | ParSignes | ParDate | ParMontant | ParTelephone, Field(discriminator="sorte")
 ]
@@ -257,7 +279,9 @@ Recherche = Annotated[
     | ParTelephone
     | ParParagraphe
     | ParCodeBarres
-    | ParGroupe,
+    | ParGroupe
+    | ParCase
+    | ParSignature,
     Field(discriminator="sorte"),
 ]
 
@@ -290,6 +314,11 @@ class ChampAttendu(_SurDesPages):
     manuscrit: bool = False
     """Écrit à la main : lu à part, puis toujours vérifié par une personne."""
     seuil: float = Field(default=0.9, ge=0, le=1)
+
+    @property
+    def sur_image(self) -> bool:
+        """Vrai pour une case ou une signature : le texte de la page ne dit pas la valeur."""
+        return any(isinstance(r, ParCase | ParSignature) for r in self.recherches)
 
 
 class _Regle(_Partie):

@@ -154,6 +154,9 @@ class Kalan:
         if image is not None:
             page.codes = dessins.codes(image, page.numero)
             page.traits = dessins.traits(image)
+            page.dessins_lus = True
+            page.cases = dessins.cases(image)
+            page.encres = dessins.encres(image, page.mots, page.cases)
         page.langue = langue.reconnaitre((m.texte for m in page.mots), self.langues)
         return page, image
 

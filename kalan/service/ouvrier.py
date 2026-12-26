@@ -133,7 +133,7 @@ class Imprime:
             document = self._kalan.lire(
                 travail.dossier / travail.fichier,
                 (lambda numero, image: dire("lecture", image=(numero, image)))
-                if options.images or self._a_la_main(types, options)
+                if self._voir_les_pages(types, options)
                 else None,
                 lambda pages: dire("lecture", pages=pages),
             )
@@ -159,6 +159,11 @@ class Imprime:
         if options.identifiants:
             resultat.coupures = [Coupure(page=d.page, raison=d.raison) for d in coupures]
         return resultat, suite
+
+    def _voir_les_pages(self, types: Sequence[TypeAttendu], options: Options) -> bool:
+        """Une page de texte n'est dessinée que si son image sert."""
+        cases = any(c.sur_image for t in types for c in t.champs)
+        return options.images or cases or self._a_la_main(types, options)
 
     def _a_la_main(self, types: Sequence[TypeAttendu], options: Options) -> bool:
         ici = self._outils.manuscrit is not None and options.manuscrit

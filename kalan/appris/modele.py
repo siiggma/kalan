@@ -130,7 +130,7 @@ class ExtracteurAppris:
         return [self._un(c, regles[c.cle], pages, attendu.code) for c in attendu.champs]
 
     def _un(self, champ: ChampAttendu, regle: Champ, pages: Sequence[Page], type_: str) -> Champ:
-        if champ.manuscrit or not self._modele.carte.connait(type_, champ.cle):
+        if champ.manuscrit or champ.sur_image or not self._modele.carte.connait(type_, champ.cle):
             return regle
         trouve = self._chercher(champ, pages, type_)
         if trouve is None:

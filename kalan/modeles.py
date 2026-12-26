@@ -49,6 +49,14 @@ class Trait(_Objet):
     position: Position
 
 
+class Case(_Objet):
+    """Case à cocher dessinée sur la page."""
+
+    cochee: bool | None
+    """Vide quand l'encre à l'intérieur ne permet pas de décider."""
+    position: Position
+
+
 class _Calculs:
     """Garde ce qui a déjà été calculé sur les mots d'une page, tant qu'ils ne changent pas."""
 
@@ -91,6 +99,12 @@ class Page(_Objet):
     mots: list[Mot] = []
     codes: list[CodeBarres] = []
     traits: list[Trait] = []
+    dessins_lus: bool = False
+    """Faux si l'image n'a pas été regardée : l'absence d'une signature ne dit alors rien."""
+    cases: list[Case] = []
+    encres: list[Position] = []
+    """Dessins à la main, tampons et images : l'encre qui n'est ni du texte, ni un trait, ni une
+    case."""
     _calculs: _Calculs = PrivateAttr(default_factory=_Calculs)
 
     def garder[T](self, cle: object, calcul: Callable[[], T]) -> T:

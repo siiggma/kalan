@@ -95,6 +95,8 @@ def extraire(
         lu = lu.model_copy(update={"tableaux": [*regles, *lu.tableaux]})
     # « Valeur obligatoire » serait périmé dès que la suite trouve la valeur.
     lu = lu.model_copy(update={"controles": []})
+    # Une case ou une signature se lit sur l'image : aucun texte ne peut la remplacer.
+    attendu = attendu.model_copy(update={"champs": [c for c in attendu.champs if not c.sur_image]})
     exemples = aides.exemples(attendu.code)
     if lu.type and lu.type.variante:
         # Les documents de la même présentation passent en premier.
