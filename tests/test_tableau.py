@@ -8,7 +8,7 @@ ENTETE = [("Désignation", 8), ("Qté", 50), ("Unité", 56), ("P.U.", 66), ("HT"
 VIS = [("Vis", 8), ("inox", 12), ("12", 51), ("lot", 56), ("2,50", 66), ("€", 70), ("30,00", 88)]
 CLOU = [("Clou", 8), ("3", 51), ("boîte", 56), ("1,00", 66), ("€", 70), ("3,00", 88)]
 TOTAL = [("Total", 66), ("HT", 72), ("33,00", 88)]
-type Rangee = list[tuple[str, int]]
+type Rangee = list[tuple[str, float]]
 
 
 def _page(*rangees: Rangee, pente: float = 0.0, pas: float = 0.03, numero: int = 1) -> Page:

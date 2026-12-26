@@ -31,14 +31,33 @@ _FIN = re.compile(
     r"|reste|deja|acompte|a payer|base|report|subtotal|amount due|conditions?|mode de|iban"
     r"|reglement|arret)"
 )
+_TOTAL = re.compile(
+    r"\W*(?:sous[ -]?total|total|totaux|montant total|montant (?:ht|ttc)|net a payer|subtotal"
+    r"|amount due)"
+    r"(?:[\s():]|general|brut|net|hors taxes?|h\.?t\.?|t\.?t\.?c\.?|tva|a payer|facture|en"
+    r"|euros?|eur|f?cfa|xof|€)*(?P<montant>[\d\s.,€-]*)"
+)
+"""Un total et rien d'autre, sauf son montant : « Total Quartz 5W30 » est un article."""
+_REPORT = re.compile(
+    r"\W*(?:(?:total )?a reporter|report|carried forward|brought forward)\W*"
+    r"(?P<montant>[\d\s.,€-]*)"
+)
 _NOMBRE = re.compile(r"\d")
+_PIED = re.compile(
+    r"(?:^|\t)\W*page\s+\d+(?:\s*(?:/|sur|de)\s*\d+)?\W*$|\bau capital (?:social )?de\b"
+)
+_CHIFFRE_SEUL = re.compile(r"[:\d\s.,€%()-]*(?:f?cfa|xof|eur|euros?)?\W*")
 _LARGE = 0.3
 """En part de la largeur. Une ligne plus courte ne dit rien de fiable sur la pente."""
+_ESPACE = 1.0
+"""En largeurs de signe. Un blanc plus large sépare parfois deux colonnes."""
 _PAS, _ESSAIS = 0.001, 50
 """Pentes essayées, jusqu'à 5 % : Kalan a déjà redressé la page."""
 _MEME_LIGNE = 0.6
 _LIGNES_VIDES = 4.0
 """En hauteurs de ligne. Un blanc plus grand sous la dernière ligne termine le tableau."""
+_DETACHE = 2.0
+"""En hauteurs de ligne. La suite d'un libellé est plus serrée que cela."""
 
 
 @dataclass
@@ -133,6 +152,30 @@ def groupes(ligne: Ligne) -> list[list[Mot]]:
     return rendus
 
 
+def porte_un_total(ligne: Ligne) -> bool:
+    """Un total à droite d'un autre texte : « Mode de règlement : Chèque   Total HT  30 »."""
+    return _porte(_TOTAL, ligne)
+
+
+def porte_un_report(ligne: Ligne) -> bool:
+    return _porte(_REPORT, ligne)
+
+
+def pied_de_page(ligne: Ligne) -> bool:
+    return _PIED.search(ligne.simple) is not None
+
+
+def _porte(motif: re.Pattern[str], ligne: Ligne) -> bool:
+    """Ce libellé, puis son montant et rien d'autre. Sans montant, c'est un titre de colonne."""
+    parts = ligne.simple.split("\t")
+    return any(
+        (lu := motif.fullmatch(part)) is not None
+        and all(_CHIFFRE_SEUL.fullmatch(suite) for suite in parts[rang + 1 :])
+        and _NOMBRE.search(" ".join([lu["montant"], *parts[rang + 1 :]])) is not None
+        for rang, part in enumerate(parts)
+    )
+
+
 def _role(mot: str) -> str | None:
     net = simplifier(mot).strip(" .:°()/*")
     return next((r for r, m in _MOTIFS.items() if m.fullmatch(net)), None)
@@ -178,11 +221,17 @@ def lire(
     entete: int,
     zones: Sequence[Zone],
     ouvre: Callable[[Cellules, Cellules | None], bool] | None = None,
-    fini: Callable[[Ligne], bool] = lambda ligne: _FIN.match(ligne.simple) is not None,
+    fini: Callable[[Ligne], bool] | None = None,
 ) -> tuple[list[Rangee], int]:
     """`ouvre` : vrai si ces cellules commencent une ligne, d'après celles de la ligne d'avant."""
     premier = lues[entete].mots(0, len(lues[entete].texte))
-    return suivre(lues, entete + 1, premier, zones, ouvre or _deux_nombres(zones), fini)
+    return suivre(lues, entete + 1, premier, zones, ouvre or _deux_nombres(zones), fini or _fini)
+
+
+def _fini(ligne: Ligne) -> bool:
+    return _FIN.match(ligne.simple) is not None or any(
+        dit(ligne) for dit in (porte_un_total, porte_un_report, pied_de_page)
+    )
 
 
 def _deux_nombres(zones: Sequence[Zone]) -> Callable[[Cellules, Cellules | None], bool]:
@@ -210,18 +259,24 @@ def suivre(
     hauteur = max(m.position[3] - m.position[1] for m in premier)
     bas = max(m.position[3] for m in premier)
     avant: dict[int, list[Mot]] | None = None
+    detache = False
     while rang < len(lues):
         ligne = lues[rang]
         mots = ligne.mots(0, len(ligne.texte))
         if fini(ligne) or min(m.position[1] for m in mots) - bas > (_LIGNES_VIDES * hauteur):
             break
         cellules = ranger(mots, zones)
+        # Un pied de page, plus loin sous la dernière ligne, n'est la suite d'aucun libellé.
+        detache = detache or min(m.position[1] for m in mots) - bas > _DETACHE * hauteur
         bas = max(m.position[3] for m in mots)
         if ouvre(cellules, rangees[-1].cellules if rangees else None):
             if avant:  # Un libellé commencé au-dessus de sa ligne de chiffres.
                 cellules = {i: avant.get(i, []) + cellules.get(i, []) for i in avant | cellules}
                 avant = None
             rangees.append(Rangee(cellules, bas))
+            detache = False
+        elif rangees and detache:
+            pass
         elif rangees:
             for i, ms in cellules.items():
                 rangees[-1].cellules.setdefault(i, []).extend(ms)
@@ -233,9 +288,26 @@ def suivre(
 
 def ranger(mots: Sequence[Mot], zones: Sequence[Zone]) -> dict[int, list[Mot]]:
     cellules = dict[int, list[Mot]]()
+    avant: Mot | None = None
+    ici = 0
     for mot in mots:
-        cellules.setdefault(_place(mot, zones), []).append(mot)
+        # « paquet de 50 » : ce nombre continue le libellé, même s'il est plus près d'« Unité ».
+        suite = avant is not None and zones[ici].role == "designation" and _colle(avant, mot)
+        if not (suite and _sous_aucun_titre(mot, zones)):
+            ici = _place(mot, zones)
+        cellules.setdefault(ici, []).append(mot)
+        avant = mot
     return cellules
+
+
+def _colle(avant: Mot, mot: Mot) -> bool:
+    """Une espace ordinaire sépare ces deux mots."""
+    signe = (avant.position[2] - avant.position[0]) / max(1, len(avant.texte))
+    return mot.position[0] - avant.position[2] <= _ESPACE * signe
+
+
+def _sous_aucun_titre(mot: Mot, zones: Sequence[Zone]) -> bool:
+    return all(mot.position[2] <= z.gauche or mot.position[0] >= z.droite for z in zones)
 
 
 def _place(mot: Mot, zones: Sequence[Zone]) -> int:

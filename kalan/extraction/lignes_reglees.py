@@ -28,6 +28,11 @@ _REPORT = re.compile(
     r"|carried forward|brought forward)"
 )
 """Ce texte termine la page, pas le tableau."""
+_PIED = re.compile(
+    r"^\W*(?:(?:modes?|moyens?|conditions?|modalites?) (?:de |du )?(?:paiement|reglement)\b"
+    r"|(?:conditions?|reglement|paiement) ?:|iban\b|arretee? (?:la|le) present)"
+)
+"""Imprimé sous le tableau, parfois au bas de chaque page : lui non plus ne le termine pas."""
 _DECALAGE = 0.02
 """En part de la largeur. Les nombres d'une colonne gardent leur bord d'une page à l'autre."""
 _SEUIL = 0.9
@@ -66,8 +71,27 @@ _Partie = tuple[Page, list[_Mots], str | None]
 
 
 def _fini(ligne: Ligne, voulu: TableauAttendu) -> bool:
-    return any(x.match(ligne.simple) for x in (_FIN, _REPORT)) or any(
-        contient(ligne.simple, simplifier(texte)) for texte in voulu.fin
+    """Vrai si les lignes du tableau s'arrêtent ici, au moins sur cette page."""
+    return (
+        _termine(ligne, voulu)
+        or _reporte(ligne)
+        or tableau.pied_de_page(ligne)
+        or _PIED.match(ligne.simple) is not None
+    )
+
+
+def _reporte(ligne: Ligne) -> bool:
+    return _REPORT.match(ligne.simple) is not None or tableau.porte_un_report(ligne)
+
+
+def _termine(ligne: Ligne, voulu: TableauAttendu) -> bool:
+    """Vrai si le tableau est fini pour tout le document."""
+    if _reporte(ligne):
+        return False
+    return (
+        _FIN.match(ligne.simple) is not None
+        or tableau.porte_un_total(ligne)
+        or any(contient(ligne.simple, simplifier(texte)) for texte in voulu.fin)
     )
 
 
@@ -93,7 +117,7 @@ def _par_titres(pages: Sequence[Page], voulu: TableauAttendu) -> list[_Partie]:
                 rang += 1
                 continue
             # « Report 30,00 » sous les titres répète le bas de la page d'avant.
-            while rang + 1 < len(lues) and _REPORT.match(lues[rang + 1].simple):
+            while rang + 1 < len(lues) and _reporte(lues[rang + 1]):
                 rang += 1
             rangees, rang = _suivre(lues, rang, zones, voulu)
             trouvees += [_ranger(r, zones) for r in rangees]
@@ -117,8 +141,7 @@ def _reste_ouvert(
     voulu: TableauAttendu,
 ) -> _Ouvert | None:
     """Vide si une fin est imprimée, juste après les lignes ou plus bas dans la page."""
-    fins = [x for x in lues[rang:] if _fini(x, voulu)]
-    if not rangees or any(not _REPORT.match(x.simple) for x in fins):
+    if not rangees or any(_termine(x, voulu) for x in lues[rang:]):
         return None
     return _Ouvert(zones, rangees)
 
@@ -140,10 +163,10 @@ def _suite(
     modele = _remplies(ouvert.rangees, zones)
     proche: int | None = None
     for rang, ligne in enumerate(lues):
-        if _REPORT.match(ligne.simple):
-            continue
-        if _fini(ligne, voulu):
+        if _termine(ligne, voulu):
             break
+        if _fini(ligne, voulu):
+            continue
         cellules = tableau.ranger(ligne.mots(0, len(ligne.texte)), zones)
         # Un numéro de page ou une date en haut n'est pas une ligne : il faut autant de colonnes.
         nettes = {i for i, ms in cellules.items() if _lisible(zones[i], ms, voulu)}
@@ -151,7 +174,9 @@ def _suite(
             continue
         if modele <= nettes:
             return *_reprendre(lues, rang, zones, voulu), True
-        if proche is None and tableau.nombres(cellules, zones) >= 2:
+        # « Facture F-12 du 13/05/2026 (suite) » a des chiffres, mais pas de montant lisible.
+        lisible = len(nettes) == len(cellules)
+        if proche is None and lisible and tableau.nombres(cellules, zones) >= 2:
             proche = rang if 2 * len(modele & nettes) >= len(modele) else None
     return (
         (*_reprendre(lues, proche, zones, voulu), False) if proche is not None else ([], 0, False)
