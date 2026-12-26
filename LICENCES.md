@@ -43,6 +43,7 @@ Ces bibliothèques ne sont pas installées chez le client. Elles servent sur la 
 | transformers | 5.27.1 | Apache 2.0 |
 | onnx | 1.24.0 | Apache 2.0 |
 | onnxscript | 0.7.2 | MIT |
+| scikit-learn | 1.10.0 | BSD 3 clauses |
 
 Les poids de départ de LiLT + XLM-RoBERTa ne sont pas choisis. **Leur licence exacte est à vérifier
 avant tout entraînement d'un modèle vendu.**

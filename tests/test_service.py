@@ -519,11 +519,12 @@ def test_une_correction_aide_le_document_suivant(tmp_path: Path, moteur: Kalan) 
             lu = kalan.lire(un, corpus.TYPES).document
             return next(c.modele for c in lu.champs if c.cle == "client")
 
-        assert client() != "memoire"
+        apprises = ("memoire", "placement")
+        assert client() not in apprises
         kalan.corriger("c1", correction)
-        assert client() == "memoire"
+        assert client() in apprises
         kalan.retirer_correction("c1")
-        assert client() != "memoire"
+        assert client() not in apprises
         test = correction.model_copy(update={"jeu": "test"})
         assert refus(lambda: kalan.corriger("c2", test)) == Code.DEMANDE_INVALIDE
 

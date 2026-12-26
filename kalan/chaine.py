@@ -1,7 +1,7 @@
 """Enchaîne tous les moteurs, du plus sûr au moins sûr. C'est le seul endroit qui fixe leur ordre.
 
 1. Le type, puis les champs d'après leurs libellés, ou d'après un modèle appris.
-2. Les places corrigées par une personne.
+2. Les places montrées ou corrigées par une personne, puis le tracé intelligent.
 3. Les preuves : le calcul, puis les clés des IBAN et des SIRET.
 4. Un modèle libre, seulement pour ce que rien n'a prouvé.
 5. Les contrôles, sur les valeurs finales.
@@ -23,7 +23,7 @@ from kalan.modeles import Document
 from kalan.types import TypeAttendu
 
 _technique = logging.getLogger(__name__)
-_PREUVES = (calcul.NOM, cles.NOM, memoire.NOM, mentions.NOM)
+_PREUVES = (calcul.NOM, cles.NOM, memoire.NOM, mentions.NOM, "placement")
 
 
 @dataclass(frozen=True)
@@ -73,7 +73,13 @@ def extraire(
         return lu
     # « Valeur obligatoire » serait périmé dès que la suite trouve la valeur.
     lu = lu.model_copy(update={"controles": []})
-    lu = memoire.completer(lu, attendu, aides.exemples(attendu.code))
+    exemples = aides.exemples(attendu.code)
+    lu = memoire.completer(lu, attendu, exemples)
+    if exemples:
+        # Ce calcul a ses propres bibliothèques : il n'est chargé que s'il sert.
+        from kalan import placement
+
+        lu = placement.completer(lu, attendu, exemples)
     lu = calcul.completer(lu, attendu)
     lu = cles.completer(lu, attendu)
     lu = mentions.completer(lu, attendu)

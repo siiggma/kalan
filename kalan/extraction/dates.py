@@ -40,6 +40,10 @@ _FORMES = [
 ]
 
 
+MOIS_JOUR = "mois_jour"
+"""À la place de la langue : une personne a dit que le mois est écrit avant le jour."""
+
+
 def reperer(simple: str, debut: int, fin: int) -> tuple[int, int] | None:
     trouves = [t for forme in _FORMES if (t := forme.search(simple, debut, fin))]
     return min(trouves, key=lambda t: t.start()).span() if trouves else None
@@ -59,7 +63,9 @@ def lire(texte: str, langue: str | None) -> tuple[str, str | None]:
         raison = "L'année est écrite sur deux chiffres"
     if "x" in groupes:
         jour, mois = int(groupes["x"]), int(groupes["y"])
-        if langue != "fr" and jour <= 12 and mois <= 12 and jour != mois:
+        if langue == MOIS_JOUR:
+            jour, mois = mois, jour
+        elif langue != "fr" and jour <= 12 and mois <= 12 and jour != mois:
             # 03/04/2026 est le 3 avril en France et le 4 mars aux États-Unis.
             raison = "Date ambiguë : le jour et le mois peuvent être inversés"
         elif langue == "en" and mois > 12:

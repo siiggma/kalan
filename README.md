@@ -141,6 +141,30 @@ et 3,2 Go avec un lecteur, 21 pages et 6 Go avec deux. Avec toute l'application 
 corrigée par une personne, dans un document de même présentation. Rien n'est entraîné. Une seule
 correction donne une valeur « à confirmer » ; deux corrections d'accord suffisent pour l'accepter.
 
+Le module `kalan.placement` va plus loin : avec un à trois documents où une personne a montré les
+valeurs, il retrouve la place de chaque champ même si un tableau s'allonge ou si un repère est mal
+lu. Il réunit six techniques : repères de Levenshtein, distances bayésiennes, notes de Student,
+graphe de la page, affectation hongroise, empilement calibré. L'empilement livré (`pile.json`) est
+appris sur des factures générées, avec `kalan.placement.entrainement` ; il n'a jamais été mesuré sur
+de vraies factures.
+
+## Aider la recherche d'un champ
+
+En plus de ses libellés, un champ peut avoir :
+
+- `reperes` : des textes imprimés, avec la place de la valeur (`droite`, `dessous`, `gauche`,
+  `dessus`), une distance et une tolérance en millimètres. Dans la tolérance, la note vaut 1 ; elle
+  tombe à 0 au double. Deux repères, l'un au-dessus et l'autre en dessous, encadrent la valeur.
+  `presence` vaut `obligatoire`, `facultatif` ou `interdit` : une page interdite est ignorée ;
+- `recherches` : `libelle`, `motif` (expression régulière), `signes`, `date`, `montant` et
+  `telephone`, essayées dans l'ordre tant qu'aucune réponse n'est sûre ;
+- `choix` : quelle réponse garder s'il y en a plusieurs. Sans choix, une personne décide ;
+- `ancre` : le repère que suit la `zone`, au lieu d'une place fixe dans la page ;
+- `exactitude` : `exacte`, `normale` ou `large`, pour un libellé ou un repère mal lu.
+
+`kalan.extraction.regles.repondre` donne toutes les réponses de chaque recherche.
+`kalan.extraction.voisins.proposer_reperes` propose les repères d'une valeur montrée.
+
 ## Entraîner un modèle
 
 Sur une machine adaptée, jamais sur le serveur du client :

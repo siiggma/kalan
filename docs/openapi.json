@@ -1,6 +1,52 @@
 {
  "components": {
   "schemas": {
+   "Ancre": {
+    "additionalProperties": false,
+    "description": "Repère que suit la zone de recherche.",
+    "properties": {
+     "position": {
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       }
+      ],
+      "title": "Position",
+      "type": "array"
+     },
+     "texte": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Texte",
+      "type": "string"
+     }
+    },
+    "required": [
+     "texte",
+     "position"
+    ],
+    "title": "Ancre",
+    "type": "object"
+   },
    "Calcul-Input": {
     "additionalProperties": false,
     "properties": {
@@ -400,9 +446,31 @@
     "title": "Champ",
     "type": "object"
    },
-   "ChampAttendu": {
+   "ChampAttendu-Input": {
     "additionalProperties": false,
     "properties": {
+     "ancre": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Ancre"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "choix": {
+      "default": "aucun",
+      "enum": [
+       "aucun",
+       "premiere",
+       "derniere",
+       "plus_grande",
+       "proche"
+      ],
+      "title": "Choix",
+      "type": "string"
+     },
      "cle": {
       "pattern": "^[a-z][a-z0-9_]{0,49}$",
       "title": "Cle",
@@ -418,6 +486,16 @@
        "dessus"
       ],
       "title": "Cote",
+      "type": "string"
+     },
+     "exactitude": {
+      "default": "normale",
+      "enum": [
+       "exacte",
+       "normale",
+       "large"
+      ],
+      "title": "Exactitude",
       "type": "string"
      },
      "forme": {
@@ -477,6 +555,262 @@
       ],
       "title": "Page",
       "type": "string"
+     },
+     "recherches": {
+      "default": [],
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "date": "#/components/schemas/ParDate",
+         "libelle": "#/components/schemas/ParLibelle",
+         "montant": "#/components/schemas/ParMontant-Input",
+         "motif": "#/components/schemas/ParMotif",
+         "signes": "#/components/schemas/ParSignes",
+         "telephone": "#/components/schemas/ParTelephone"
+        },
+        "propertyName": "sorte"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/ParLibelle"
+        },
+        {
+         "$ref": "#/components/schemas/ParMotif"
+        },
+        {
+         "$ref": "#/components/schemas/ParSignes"
+        },
+        {
+         "$ref": "#/components/schemas/ParDate"
+        },
+        {
+         "$ref": "#/components/schemas/ParMontant-Input"
+        },
+        {
+         "$ref": "#/components/schemas/ParTelephone"
+        }
+       ]
+      },
+      "maxItems": 10,
+      "title": "Recherches",
+      "type": "array"
+     },
+     "reperes": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Repere"
+      },
+      "maxItems": 10,
+      "title": "Reperes",
+      "type": "array"
+     },
+     "seuil": {
+      "default": 0.9,
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Seuil",
+      "type": "number"
+     },
+     "zone": {
+      "anyOf": [
+       {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+         {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+         },
+         {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+         },
+         {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+         },
+         {
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "type": "number"
+         }
+        ],
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Zone"
+     }
+    },
+    "required": [
+     "cle",
+     "nom"
+    ],
+    "title": "ChampAttendu",
+    "type": "object"
+   },
+   "ChampAttendu-Output": {
+    "additionalProperties": false,
+    "properties": {
+     "ancre": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Ancre"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "choix": {
+      "default": "aucun",
+      "enum": [
+       "aucun",
+       "premiere",
+       "derniere",
+       "plus_grande",
+       "proche"
+      ],
+      "title": "Choix",
+      "type": "string"
+     },
+     "cle": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Cle",
+      "type": "string"
+     },
+     "cote": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "droite",
+       "dessous",
+       "gauche",
+       "dessus"
+      ],
+      "title": "Cote",
+      "type": "string"
+     },
+     "exactitude": {
+      "default": "normale",
+      "enum": [
+       "exacte",
+       "normale",
+       "large"
+      ],
+      "title": "Exactitude",
+      "type": "string"
+     },
+     "forme": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Forme",
+      "type": "string"
+     },
+     "genre": {
+      "$ref": "#/components/schemas/GenreChamp",
+      "default": "texte"
+     },
+     "libelles": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Libelles",
+      "type": "array"
+     },
+     "manuscrit": {
+      "default": false,
+      "title": "Manuscrit",
+      "type": "boolean"
+     },
+     "nom": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Nom",
+      "type": "string"
+     },
+     "obligatoire": {
+      "default": false,
+      "title": "Obligatoire",
+      "type": "boolean"
+     },
+     "options": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Options",
+      "type": "array"
+     },
+     "page": {
+      "default": "toutes",
+      "enum": [
+       "toutes",
+       "premiere",
+       "derniere"
+      ],
+      "title": "Page",
+      "type": "string"
+     },
+     "recherches": {
+      "default": [],
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "date": "#/components/schemas/ParDate",
+         "libelle": "#/components/schemas/ParLibelle",
+         "montant": "#/components/schemas/ParMontant-Output",
+         "motif": "#/components/schemas/ParMotif",
+         "signes": "#/components/schemas/ParSignes",
+         "telephone": "#/components/schemas/ParTelephone"
+        },
+        "propertyName": "sorte"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/ParLibelle"
+        },
+        {
+         "$ref": "#/components/schemas/ParMotif"
+        },
+        {
+         "$ref": "#/components/schemas/ParSignes"
+        },
+        {
+         "$ref": "#/components/schemas/ParDate"
+        },
+        {
+         "$ref": "#/components/schemas/ParMontant-Output"
+        },
+        {
+         "$ref": "#/components/schemas/ParTelephone"
+        }
+       ]
+      },
+      "maxItems": 10,
+      "title": "Recherches",
+      "type": "array"
+     },
+     "reperes": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Repere"
+      },
+      "maxItems": 10,
+      "title": "Reperes",
+      "type": "array"
      },
      "seuil": {
       "default": 0.9,
@@ -1468,6 +1802,320 @@
     "title": "Page",
     "type": "object"
    },
+   "ParDate": {
+    "additionalProperties": false,
+    "properties": {
+     "au": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Au"
+     },
+     "du": {
+      "anyOf": [
+       {
+        "format": "date",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Du"
+     },
+     "ordre": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "jour_mois",
+       "mois_jour"
+      ],
+      "title": "Ordre",
+      "type": "string"
+     },
+     "sorte": {
+      "const": "date",
+      "default": "date",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "title": "ParDate",
+    "type": "object"
+   },
+   "ParLibelle": {
+    "additionalProperties": false,
+    "properties": {
+     "cote": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "droite",
+       "dessous",
+       "gauche",
+       "dessus"
+      ],
+      "title": "Cote",
+      "type": "string"
+     },
+     "libelles": {
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 30,
+      "minItems": 1,
+      "title": "Libelles",
+      "type": "array"
+     },
+     "sorte": {
+      "const": "libelle",
+      "default": "libelle",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "required": [
+     "libelles"
+    ],
+    "title": "ParLibelle",
+    "type": "object"
+   },
+   "ParMontant-Input": {
+    "additionalProperties": false,
+    "properties": {
+     "decimales": {
+      "anyOf": [
+       {
+        "maximum": 3.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decimales"
+     },
+     "devise": {
+      "default": "",
+      "maxLength": 10,
+      "title": "Devise",
+      "type": "string"
+     },
+     "maxi": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Maxi"
+     },
+     "mini": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mini"
+     },
+     "sorte": {
+      "const": "montant",
+      "default": "montant",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "title": "ParMontant",
+    "type": "object"
+   },
+   "ParMontant-Output": {
+    "additionalProperties": false,
+    "properties": {
+     "decimales": {
+      "anyOf": [
+       {
+        "maximum": 3.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Decimales"
+     },
+     "devise": {
+      "default": "",
+      "maxLength": 10,
+      "title": "Devise",
+      "type": "string"
+     },
+     "maxi": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Maxi"
+     },
+     "mini": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mini"
+     },
+     "sorte": {
+      "const": "montant",
+      "default": "montant",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "title": "ParMontant",
+    "type": "object"
+   },
+   "ParMotif": {
+    "additionalProperties": false,
+    "description": "Expression régulière, sur toute la page.",
+    "properties": {
+     "casse": {
+      "default": false,
+      "title": "Casse",
+      "type": "boolean"
+     },
+     "mot_entier": {
+      "default": true,
+      "title": "Mot Entier",
+      "type": "boolean"
+     },
+     "motif": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Motif",
+      "type": "string"
+     },
+     "sorte": {
+      "const": "motif",
+      "default": "motif",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "required": [
+     "motif"
+    ],
+    "title": "ParMotif",
+    "type": "object"
+   },
+   "ParSignes": {
+    "additionalProperties": false,
+    "description": "Suite de signes permis, d'une longueur donnée.",
+    "properties": {
+     "autres": {
+      "default": "",
+      "maxLength": 20,
+      "title": "Autres",
+      "type": "string"
+     },
+     "chiffres": {
+      "default": true,
+      "title": "Chiffres",
+      "type": "boolean"
+     },
+     "majuscules": {
+      "default": false,
+      "title": "Majuscules",
+      "type": "boolean"
+     },
+     "maxi": {
+      "default": 20,
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "title": "Maxi",
+      "type": "integer"
+     },
+     "mini": {
+      "default": 4,
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "title": "Mini",
+      "type": "integer"
+     },
+     "minuscules": {
+      "default": false,
+      "title": "Minuscules",
+      "type": "boolean"
+     },
+     "sorte": {
+      "const": "signes",
+      "default": "signes",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "title": "ParSignes",
+    "type": "object"
+   },
+   "ParTelephone": {
+    "additionalProperties": false,
+    "properties": {
+     "chiffres": {
+      "anyOf": [
+       {
+        "maximum": 15.0,
+        "minimum": 4.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chiffres"
+     },
+     "indicatif": {
+      "default": "",
+      "pattern": "^(\\+\\d{1,4})?$",
+      "title": "Indicatif",
+      "type": "string"
+     },
+     "sorte": {
+      "const": "telephone",
+      "default": "telephone",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "title": "ParTelephone",
+    "type": "object"
+   },
    "Plage": {
     "additionalProperties": false,
     "properties": {
@@ -1604,6 +2252,64 @@
      "types"
     ],
     "title": "Profil",
+    "type": "object"
+   },
+   "Repere": {
+    "additionalProperties": false,
+    "description": "Texte imprimé qui aide à situer la valeur, sans être son libellé.",
+    "properties": {
+     "cote": {
+      "default": "dessous",
+      "enum": [
+       "droite",
+       "dessous",
+       "gauche",
+       "dessus"
+      ],
+      "title": "Cote",
+      "type": "string"
+     },
+     "distance": {
+      "anyOf": [
+       {
+        "maximum": 1000.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Distance"
+     },
+     "presence": {
+      "default": "facultatif",
+      "enum": [
+       "obligatoire",
+       "facultatif",
+       "interdit"
+      ],
+      "title": "Presence",
+      "type": "string"
+     },
+     "texte": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Texte",
+      "type": "string"
+     },
+     "tolerance": {
+      "default": 5,
+      "maximum": 200.0,
+      "minimum": 0.5,
+      "title": "Tolerance",
+      "type": "number"
+     }
+    },
+    "required": [
+     "texte"
+    ],
+    "title": "Repere",
     "type": "object"
    },
    "Resultat": {
@@ -1849,7 +2555,7 @@
      "champs": {
       "default": [],
       "items": {
-       "$ref": "#/components/schemas/ChampAttendu"
+       "$ref": "#/components/schemas/ChampAttendu-Input"
       },
       "maxItems": 200,
       "title": "Champs",
@@ -1957,7 +2663,7 @@
      "champs": {
       "default": [],
       "items": {
-       "$ref": "#/components/schemas/ChampAttendu"
+       "$ref": "#/components/schemas/ChampAttendu-Output"
       },
       "maxItems": 200,
       "title": "Champs",

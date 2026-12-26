@@ -1,7 +1,8 @@
 """Texte d'une page, ligne par ligne, avec le lien entre chaque signe et son mot."""
 
+import re
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
@@ -63,11 +64,31 @@ def assembler(page: int, mots: Iterable[Mot], rapport: float) -> Ligne:
     return Ligne(page, texte, simplifier(texte), porteurs)
 
 
-def ressemble(a: str, b: str) -> bool:
+_EXACTITUDES = {"exacte": (0, 1.0), "normale": (6, 0.83), "large": (4, 0.7)}
+"""Longueur à partir de laquelle une erreur est permise, et ressemblance demandée."""
+
+
+def ressemble(a: str, b: str, exactitude: str = "normale") -> bool:
     """Vrai malgré une lettre mal lue. Un mot court doit être exact."""
     if a == b:
         return True
-    return min(len(a), len(b)) >= 6 and SequenceMatcher(None, a, b).ratio() >= 0.83
+    longueur, note = _EXACTITUDES[exactitude]
+    return min(len(a), len(b)) >= longueur and SequenceMatcher(None, a, b).ratio() >= note
+
+
+def occurrences(
+    ligne: str, cherche: str, exactitude: str = "normale"
+) -> Iterator[tuple[int, int, bool]]:
+    """Début, fin, et vrai si rien n'est mal lu. La ligne et le texte sont déjà simplifiés."""
+    mots = [(m.start(), m.end()) for m in re.finditer(r"[^\W_]+", ligne)]
+    voulus = re.findall(r"[^\W_]+", cherche)
+    if not voulus:
+        return
+    for i in range(len(mots) - len(voulus) + 1):
+        places = mots[i : i + len(voulus)]
+        lus = [ligne[a:b] for a, b in places]
+        if all(ressemble(a, b, exactitude) for a, b in zip(lus, voulus, strict=True)):
+            yield places[0][0], places[-1][1], lus == voulus
 
 
 def contient(ligne: str, cherche: str) -> bool:
@@ -82,3 +103,21 @@ def contient(ligne: str, cherche: str) -> bool:
 
 def _mots(texte: str) -> list[str]:
     return "".join(c if c.isalnum() else " " for c in texte).split()
+
+
+def ressemblance(a: str, b: str) -> float:
+    """De 0 à 1, d'après les lettres à enlever ou à ajouter (distance de Levenshtein).
+
+    Chaque bit de `libres` est une lettre de `a` : une seule addition traite toute la ligne.
+    """
+    if not a or not b:
+        return float(a == b)
+    places: dict[str, int] = {}
+    for rang, c in enumerate(a):
+        places[c] = places.get(c, 0) | 1 << rang
+    plein = (1 << len(a)) - 1
+    libres = plein
+    for c in b:
+        communs = libres & places.get(c, 0)
+        libres = ((libres + communs) | (libres - communs)) & plein
+    return 2 * (len(a) - libres.bit_count()) / (len(a) + len(b))

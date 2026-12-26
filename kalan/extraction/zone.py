@@ -2,6 +2,7 @@
 
 from collections.abc import Sequence
 
+from kalan.extraction import reperes
 from kalan.modeles import Mot, Page, Position
 from kalan.texte import Ligne
 from kalan.types import ChampAttendu
@@ -20,6 +21,13 @@ def dedans(mot: Mot, zone: Position) -> bool:
     return zone[0] <= x <= zone[2] and zone[1] <= y <= zone[3]
 
 
+def dans_la_zone(mots: Sequence[Mot], zone: Position | None) -> bool:
+    """Le milieu de la valeur entière compte : elle peut être plus longue que sur l'exemple."""
+    if zone is None:
+        return True
+    return dedans(mots[0].model_copy(update={"position": reperes.boite(mots)}), zone)
+
+
 def restreindre(ligne: Ligne, debut: int, fin: int, zone: Position | None) -> tuple[int, int]:
     """Partie de la ligne qui est dans la zone. Vide si aucun mot n'y est."""
     if zone is None:
@@ -29,7 +37,9 @@ def restreindre(ligne: Ligne, debut: int, fin: int, zone: Position | None) -> tu
 
 
 def permise(pages: Sequence[Page], page: Page, mots: Sequence[Mot], champ: ChampAttendu) -> bool:
-    """Une valeur trouvée sans libellé doit aussi respecter la zone."""
+    """Une valeur trouvée sans libellé doit aussi respecter la zone et les repères."""
     if all(p.numero != page.numero for p in pages_du_champ(pages, champ)):
         return False
-    return champ.zone is None or all(dedans(m, champ.zone) for m in mots)
+    if not dans_la_zone(mots, reperes.zone_sur(page, champ)):
+        return False
+    return not champ.reperes or reperes.noter(page, mots, champ) >= 1

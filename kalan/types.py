@@ -1,10 +1,18 @@
 """Types de documents attendus : comment les reconnaître, quoi y lire et quoi contrôler."""
 
+from datetime import date
 from decimal import Decimal
-from typing import Annotated, Literal
+from typing import Annotated, Literal, Self
 
 import regex
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from kalan.modeles import Position
 from kalan.valeurs import GenreChamp
@@ -40,6 +48,105 @@ class _Partie(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+Millimetres = Annotated[float, Field(ge=0, le=1000)]
+Exactitude = Literal["exacte", "normale", "large"]
+"""Erreurs de lecture permises dans un libellé ou un repère."""
+Choix = Literal["aucun", "premiere", "derniere", "plus_grande", "proche"]
+"""Réponse gardée s'il y en a plusieurs. « aucun » : c'est un doute. « proche » : du repère."""
+
+
+class Repere(_Partie):
+    """Texte imprimé qui aide à situer la valeur, sans être son libellé."""
+
+    texte: Court
+    cote: Literal["droite", "dessous", "gauche", "dessus"] = "dessous"
+    """Place de la valeur par rapport au repère."""
+    distance: Millimetres | None = None
+    """Vide : n'importe où de ce côté."""
+    tolerance: Annotated[float, Field(ge=0.5, le=200)] = 5
+    """En millimètres. Au-delà, la note baisse ; à deux fois la tolérance, la place est refusée."""
+    presence: Literal["obligatoire", "facultatif", "interdit"] = "facultatif"
+    """« obligatoire » : une page sans lui est ignorée. « interdit » : une page avec lui l'est."""
+
+
+class Ancre(_Partie):
+    """Repère que suit la zone de recherche."""
+
+    texte: Court
+    position: ZoneRecherche
+    """Place du repère sur la page où la zone a été tracée."""
+
+
+class _Recherche(_Partie):
+    pass
+
+
+class ParLibelle(_Recherche):
+    sorte: Literal["libelle"] = "libelle"
+    libelles: list[Court] = Field(min_length=1, max_length=30)
+    cote: Cote = "auto"
+
+
+class ParMotif(_Recherche):
+    """Expression régulière, sur toute la page."""
+
+    sorte: Literal["motif"] = "motif"
+    motif: Annotated[Motif, Field(min_length=1)]
+    mot_entier: bool = True
+    casse: bool = False
+    """Vrai : une majuscule et une minuscule sont différentes."""
+
+
+class ParSignes(_Recherche):
+    """Suite de signes permis, d'une longueur donnée."""
+
+    sorte: Literal["signes"] = "signes"
+    chiffres: bool = True
+    majuscules: bool = False
+    minuscules: bool = False
+    autres: Annotated[str, Field(max_length=20)] = ""
+    """Signes permis en plus, comme « -/ »."""
+    mini: int = Field(default=4, ge=1, le=100)
+    maxi: int = Field(default=20, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def _utile(self) -> Self:
+        if self.mini > self.maxi:
+            raise ValueError("La longueur minimale dépasse la longueur maximale")
+        if not (self.chiffres or self.majuscules or self.minuscules or self.autres):
+            raise ValueError("Permettre au moins une sorte de signes")
+        return self
+
+
+class ParDate(_Recherche):
+    sorte: Literal["date"] = "date"
+    ordre: Literal["auto", "jour_mois", "mois_jour"] = "auto"
+    du: date | None = None
+    au: date | None = None
+
+
+class ParMontant(_Recherche):
+    sorte: Literal["montant"] = "montant"
+    devise: Annotated[str, Field(max_length=10)] = ""
+    """Imprimée juste avant ou juste après, comme « € » ou « FCFA »."""
+    decimales: int | None = Field(default=None, ge=0, le=3)
+    mini: Decimal | None = None
+    maxi: Decimal | None = None
+
+
+class ParTelephone(_Recherche):
+    sorte: Literal["telephone"] = "telephone"
+    indicatif: Annotated[str, Field(pattern=r"^(\+\d{1,4})?$")] = ""
+    chiffres: int | None = Field(default=None, ge=4, le=15)
+    """Nombre de chiffres, sans l'indicatif."""
+
+
+Recherche = Annotated[
+    ParLibelle | ParMotif | ParSignes | ParDate | ParMontant | ParTelephone,
+    Field(discriminator="sorte"),
+]
+
+
 class ChampAttendu(_Partie):
     cle: Cle
     nom: Court
@@ -50,6 +157,13 @@ class ChampAttendu(_Partie):
     page: Literal["toutes", "premiere", "derniere"] = "toutes"
     zone: ZoneRecherche | None = None
     """Partie de la page où la valeur se trouve. Vide : toute la page."""
+    ancre: Ancre | None = None
+    """La zone se déplace avec ce repère. Vide : elle reste fixe dans la page."""
+    reperes: list[Repere] = Field(default=[], max_length=10)
+    recherches: list[Recherche] = Field(default=[], max_length=10)
+    """Essayées dans l'ordre, après les libellés, tant qu'aucune réponse n'est sûre."""
+    choix: Choix = "aucun"
+    exactitude: Exactitude = "normale"
     forme: Motif = ""
     """Expression régulière que la valeur entière doit respecter."""
     options: list[Court] = Field(default=[], max_length=500)

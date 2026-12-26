@@ -12,6 +12,7 @@ from statistics import median
 
 from kalan.extraction.conversion import convertir
 from kalan.extraction.regles import PLUSIEURS, isoler
+from kalan.extraction.reperes import noter
 from kalan.modeles import Champ, Document, Mot, Page
 from kalan.texte import simplifier
 from kalan.types import ChampAttendu, TypeAttendu
@@ -77,7 +78,10 @@ def completer(document: Document, attendu: TypeAttendu, exemples: Sequence[Exemp
             page, reperes = trouvee
             for cle, mots in ici.items():
                 champ = attendu.champ(cle)
-                if champ and not champ.manuscrit and (lu := _relire(champ, mots, reperes, page)):
+                if champ is None or champ.manuscrit:
+                    continue
+                lu = _relire(champ, mots, reperes, page)
+                if lu and (not champ.reperes or noter(page, lu.mots, champ) >= 1):
                     lus.setdefault(cle, []).append(lu)
     champs = [_choisir(c, lus.get(c.cle, [])) for c in document.champs]
     return document.model_copy(update={"champs": champs})
