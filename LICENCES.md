@@ -32,6 +32,7 @@ La déclaration de licence des modèles est dans le fichier `MODEL_LICENSES.md` 
 | rapidocr | 3.10.1 | Apache 2.0 |
 | regex | 2026.9.29 | Apache 2.0 et CNRI-Python |
 | tokenizers | 0.23.3 | Apache 2.0 |
+| zxing-cpp | 3.2.2 | Apache 2.0 |
 
 ## Entraînement seulement
 

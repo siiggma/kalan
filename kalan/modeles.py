@@ -32,6 +32,22 @@ class ErreurPage(_Objet):
     message: str
 
 
+class CodeBarres(_Objet):
+    id: str
+    texte: str
+    sorte: str
+    """« EAN13 », « Code128 », « QRCode »…"""
+    matrice: bool = False
+    """Vrai pour un carré, comme un code QR."""
+    vertical: bool = False
+    position: Position
+
+
+class Trait(_Objet):
+    sens: Literal["horizontal", "vertical"]
+    position: Position
+
+
 class Page(_Objet):
     numero: int
     largeur: float
@@ -44,6 +60,8 @@ class Page(_Objet):
     """Degrés à appliquer à l'original, dans le sens horaire, pour redresser la page."""
     erreur: ErreurPage | None = None
     mots: list[Mot] = []
+    codes: list[CodeBarres] = []
+    traits: list[Trait] = []
 
 
 class Colonne(_Objet):
@@ -51,15 +69,22 @@ class Colonne(_Objet):
     """Titre imprimé."""
     role: str | None = None
     """« designation », « quantite », « prix_unitaire », « montant »… Vide : titre inconnu."""
+    cle: str | None = None
+    """Colonne réglée par une personne."""
 
 
 class Cellule(_Objet):
     texte: str
     position: Position | None = None
     score: Fraction | None = None
+    valeur: str | None = None
+    """Forme normalisée, pour une colonne réglée."""
+    raison: str | None = None
 
 
 class Tableau(_Objet):
+    cle: str | None = None
+    """Tableau réglé par une personne. Vide : trouvé d'après ses titres habituels."""
     page: int
     colonnes: list[Colonne]
     lignes: list[list[Cellule]]
@@ -72,6 +97,8 @@ class TypeReconnu(_Objet):
     score: Fraction
     modele: str | None = None
     raison: str | None = None
+    variante: str | None = None
+    """Présentation particulière reconnue."""
 
 
 class Champ(_Objet):

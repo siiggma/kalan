@@ -9,7 +9,7 @@ import os
 import subprocess
 import sys
 from collections.abc import Mapping, Sequence
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -37,17 +37,15 @@ class Reponse(BaseModel):
 
 def executer(scripts: Sequence[Script], valeurs: Mapping[str, str]) -> list[Reponse]:
     """Une réponse par script, dans l'ordre. Un script en panne donne un échec bloquant."""
-    demande = json.dumps(
-        {
-            "scripts": [s.code for s in scripts],
-            "champs": dict(valeurs),
-            "delai": DELAI,
-            "memoire": MEMOIRE,
-            "reponse_max": _REPONSE_MAX,
-        }
-    )
-    lignes = _lancer(demande, _DEMARRAGE + DELAI * len(scripts)).splitlines()
+    demande = {"scripts": [s.code for s in scripts], "champs": dict(valeurs)}
+    lignes = lancer(demande, len(scripts)).splitlines()
     return [_lire(s, lignes[i] if i < len(lignes) else "") for i, s in enumerate(scripts)]
+
+
+def lancer(demande: Mapping[str, Any], nombre: int) -> str:
+    """Une ligne de réponse par script, écrite dès qu'il a fini."""
+    limites = {"delai": DELAI, "memoire": MEMOIRE, "reponse_max": _REPONSE_MAX}
+    return _lancer(json.dumps({**demande, **limites}), _DEMARRAGE + DELAI * nombre)
 
 
 def _lancer(demande: str, delai: float) -> str:

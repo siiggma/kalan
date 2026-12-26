@@ -5,7 +5,7 @@ jusqu'à 0 au double de la tolérance (logique floue).
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Literal
 
 from kalan.modeles import Mot, Page, Position
@@ -42,9 +42,91 @@ def trouver(page: Page, texte: str, exactitude: Exactitude = "normale") -> list[
     return [m for exact, m in lus if exact] or [m for _, m in lus]
 
 
+def places(page: Page, repere: Repere, exactitude: Exactitude = "normale") -> list[Position]:
+    """Où ce repère est sur la page. Vide s'il n'y est pas."""
+    match repere.sorte:
+        case "texte":
+            return [boite(m) for m in trouver(page, repere.texte, exactitude)]
+        case "champ":
+            ici = repere._place
+            return [ici[1]] if ici and ici[0] == page.numero else []
+        case "trait":
+            return [
+                t.position
+                for t in page.traits
+                if t.sens == repere.sens and _longueur(page, t.position) >= repere.taille
+            ]
+        case "blanc":
+            return [_bord(b, repere.cote) for b in blancs(page, repere.sens, repere.taille)]
+        case "code_barres":
+            return [c.position for c in page.codes]
+
+
+def _longueur(page: Page, p: Position) -> float:
+    return max((p[2] - p[0]) * page.largeur, (p[3] - p[1]) * page.hauteur) * _MM
+
+
+def _bord(blanc: Position, cote: Cote4) -> Position:
+    """Le bord de l'espace blanc qui regarde la valeur : c'est de lui que part la distance."""
+    gauche, haut, droite, bas = blanc
+    return {
+        "dessous": (gauche, bas, droite, bas),
+        "dessus": (gauche, haut, droite, haut),
+        "droite": (droite, haut, droite, bas),
+        "gauche": (gauche, haut, gauche, bas),
+    }[cote]
+
+
+def blancs(page: Page, sens: Literal["horizontal", "vertical"], taille: float) -> list[Position]:
+    """Bandes sans aucun texte, d'un bord à l'autre du texte. Les marges n'en sont pas."""
+    if not page.mots:
+        return []
+    axe = 1 if sens == "horizontal" else 0
+    cote = page.hauteur if axe else page.largeur
+    tout = boite(page.mots)
+    trouves, fin = list[Position](), tout[axe]
+    for debut, bas in sorted((m.position[axe], m.position[axe + 2]) for m in page.mots):
+        if (debut - fin) * cote * _MM >= taille:
+            trouves.append(
+                (tout[0], fin, tout[2], debut) if axe else (fin, tout[1], debut, tout[3])
+            )
+        fin = max(fin, bas)
+    return trouves
+
+
+def resoudre(champ: ChampAttendu, lus: Mapping[str, tuple[int, Position]]) -> ChampAttendu:
+    """Donne leur place aux repères qui sont d'autres champs du document."""
+    if not any(r.sorte == "champ" for r in champ.reperes):
+        return champ
+    resolus = []
+    for repere in champ.reperes:
+        if repere.sorte == "champ":
+            repere = repere.model_copy()
+            repere._place = lus.get(repere.champ or "")
+        resolus.append(repere)
+    return champ.model_copy(update={"reperes": resolus})
+
+
+def dans_l_ordre(champs: Sequence[ChampAttendu]) -> list[ChampAttendu]:
+    """Un champ qui sert de repère est lu avant ceux qui en dépendent."""
+    restants, faits = list(champs), list[ChampAttendu]()
+    cles = {c.cle for c in champs}
+    while restants:
+        connus = {c.cle for c in faits}
+        prets = [
+            c
+            for c in restants
+            if all(r.champ in connus or r.champ not in cles for r in c.reperes if r.champ)
+        ]
+        # Deux champs qui se servent de repère l'un à l'autre : aucun ne passe avant.
+        faits += prets or restants
+        restants = [c for c in restants if c not in prets] if prets else []
+    return faits
+
+
 def page_permise(page: Page, champ: ChampAttendu) -> bool:
     return all(
-        bool(trouver(page, r.texte, champ.exactitude)) is (r.presence == "obligatoire")
+        bool(places(page, r, champ.exactitude)) is (r.presence == "obligatoire")
         for r in champ.reperes
         if r.presence != "facultatif"
     )
@@ -52,7 +134,7 @@ def page_permise(page: Page, champ: ChampAttendu) -> bool:
 
 def un_repere_present(page: Page, champ: ChampAttendu) -> bool:
     return any(
-        r.presence != "interdit" and trouver(page, r.texte, champ.exactitude) for r in champ.reperes
+        r.presence != "interdit" and places(page, r, champ.exactitude) for r in champ.reperes
     )
 
 
@@ -62,8 +144,8 @@ def noter(page: Page, mots: Sequence[Mot], champ: ChampAttendu) -> float:
         return 0.0
     notes = [1.0]
     for repere in champ.reperes:
-        if repere.presence != "interdit" and (ici := trouver(page, repere.texte, champ.exactitude)):
-            notes.append(max(_accord(page, boite(m), boite(mots), repere) for m in ici))
+        if repere.presence != "interdit" and (ici := places(page, repere, champ.exactitude)):
+            notes.append(max(_accord(page, p, boite(mots), repere) for p in ici))
     return min(notes)
 
 
@@ -75,8 +157,8 @@ def eloignement(page: Page, mots: Sequence[Mot], champ: ChampAttendu) -> float:
             math.hypot((x - a) * page.largeur, (y - b) * page.hauteur) * _MM
             for r in champ.reperes
             if r.presence != "interdit"
-            for m in trouver(page, r.texte, champ.exactitude)
-            for a, b in [_milieu(boite(m))]
+            for p in places(page, r, champ.exactitude)
+            for a, b in [_milieu(p)]
         ),
         default=math.inf,
     )
@@ -97,7 +179,9 @@ def _mesurer(page: Page, ici: Position, valeur: Position, cote: Cote4) -> float 
     Dessous et dessus : sur une autre ligne, d'un milieu à l'autre.
     """
     dy = _milieu(valeur)[1] - _milieu(ici)[1]
-    ligne = _LIGNE * max(ici[3] - ici[1], valeur[3] - valeur[1])
+    haute, basse = ici[3] - ici[1], valeur[3] - valeur[1]
+    # Un trait ou un bord n'a pas de hauteur : la valeur qui le touche est déjà de l'autre côté.
+    ligne = _LIGNE * max(haute, basse) if haute > basse / 4 else basse / 4
     if cote in ("droite", "gauche"):
         distance = valeur[0] - ici[2] if cote == "droite" else ici[0] - valeur[2]
         # Deux mots collés se touchent parfois d'un signe.

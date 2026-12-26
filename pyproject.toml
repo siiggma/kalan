@@ -26,6 +26,7 @@ moteur = [
     "pypdfium2==5.16.0",
     "rapidocr==3.10.1",
     "tokenizers==0.23.3",
+    "zxing-cpp==3.2.2",
 ]
 service = ["kalan[moteur]", "cryptography==51.0.1", "fastapi==0.168.4", "uvicorn==0.58.0"]
 entrainement = [
@@ -63,7 +64,7 @@ packages = ["kalan"]
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["rapidocr.*", "sklearn.*", "pypdfium2.*", "openvino.*", "onnxruntime.*", "psutil.*", "regex.*", "tokenizers.*", "torch.*", "transformers.*"]
+module = ["rapidocr.*", "sklearn.*", "pypdfium2.*", "openvino.*", "onnxruntime.*", "psutil.*", "regex.*", "tokenizers.*", "torch.*", "transformers.*", "zxingcpp.*"]
 ignore_missing_imports = true
 follow_imports = "skip"
 

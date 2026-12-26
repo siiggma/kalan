@@ -10,6 +10,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PrivateAttr,
     StringConstraints,
     model_validator,
 )
@@ -55,10 +56,23 @@ Choix = Literal["aucun", "premiere", "derniere", "plus_grande", "proche"]
 """Réponse gardée s'il y en a plusieurs. « aucun » : c'est un doute. « proche » : du repère."""
 
 
-class Repere(_Partie):
-    """Texte imprimé qui aide à situer la valeur, sans être son libellé."""
+SorteRepere = Literal["texte", "champ", "trait", "blanc", "code_barres"]
 
-    texte: Court
+
+class Repere(_Partie):
+    """Ce qui aide à situer la valeur sans être son libellé : un texte imprimé, le plus souvent."""
+
+    sorte: SorteRepere = "texte"
+    texte: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+    """Vide pour un trait, un espace blanc ou un code-barres."""
+    champ: Cle | None = None
+    """Autre champ du document : sa valeur sert de repère."""
+    nom: Annotated[str, StringConstraints(pattern=r"^([a-z][a-z0-9_]{0,49})?$")] = ""
+    """Nom donné au repère dans un script de recherche."""
+    sens: Literal["horizontal", "vertical"] = "horizontal"
+    """Pour un trait ou un espace blanc."""
+    taille: Millimetres = 20
+    """Longueur minimale d'un trait, ou épaisseur minimale d'un espace blanc."""
     cote: Literal["droite", "dessous", "gauche", "dessus"] = "dessous"
     """Place de la valeur par rapport au repère."""
     distance: Millimetres | None = None
@@ -67,6 +81,16 @@ class Repere(_Partie):
     """En millimètres. Au-delà, la note baisse ; à deux fois la tolérance, la place est refusée."""
     presence: Literal["obligatoire", "facultatif", "interdit"] = "facultatif"
     """« obligatoire » : une page sans lui est ignorée. « interdit » : une page avec lui l'est."""
+    _place: tuple[int, Position] | None = PrivateAttr(default=None)
+    """Page et place de l'autre champ, une fois qu'il est lu."""
+
+    @model_validator(mode="after")
+    def _complet(self) -> Self:
+        if self.sorte == "texte" and not self.texte:
+            raise ValueError("Donner le texte du repère")
+        if self.sorte == "champ" and self.champ is None:
+            raise ValueError("Choisir le champ qui sert de repère")
+        return self
 
 
 class Ancre(_Partie):
@@ -141,8 +165,65 @@ class ParTelephone(_Recherche):
     """Nombre de chiffres, sans l'indicatif."""
 
 
+class ParParagraphe(_Recherche):
+    """Lignes qui se suivent dans la même colonne, comme une adresse."""
+
+    sorte: Literal["paragraphe"] = "paragraphe"
+    mini: int = Field(default=2, ge=1, le=50)
+    maxi: int = Field(default=8, ge=1, le=50)
+    """Nombre de lignes."""
+    alignement: Literal["tous", "gauche", "droite", "centre"] = "tous"
+    contient: Annotated[str, Field(max_length=200)] = ""
+    """Texte imprimé dans le paragraphe."""
+
+    @model_validator(mode="after")
+    def _utile(self) -> Self:
+        if self.mini > self.maxi:
+            raise ValueError("Le nombre minimal de lignes dépasse le nombre maximal")
+        return self
+
+
+class ParCodeBarres(_Recherche):
+    sorte: Literal["code_barres"] = "code_barres"
+    genre: Literal["tous", "lineaire", "matrice"] = "tous"
+    """« lineaire » : des barres. « matrice » : un carré, comme un code QR."""
+    sens: Literal["tous", "horizontal", "vertical"] = "tous"
+    motif: Motif = ""
+    """Forme que le contenu doit respecter, pour choisir entre plusieurs codes."""
+
+
+Element = Annotated[
+    ParMotif | ParSignes | ParDate | ParMontant | ParTelephone, Field(discriminator="sorte")
+]
+
+
+class ParGroupe(_Recherche):
+    """Éléments imprimés près les uns des autres. Un seul donne la valeur."""
+
+    sorte: Literal["groupe"] = "groupe"
+    elements: list[Element] = Field(min_length=2, max_length=6)
+    garde: int = Field(default=1, ge=1, le=6)
+    """Rang de l'élément qui donne la valeur."""
+    distance: Annotated[float, Field(ge=1, le=300)] = 30
+    """En millimètres, entre le premier élément et chacun des autres."""
+
+    @model_validator(mode="after")
+    def _utile(self) -> Self:
+        if self.garde > len(self.elements):
+            raise ValueError("L'élément qui donne la valeur n'existe pas dans le groupe")
+        return self
+
+
 Recherche = Annotated[
-    ParLibelle | ParMotif | ParSignes | ParDate | ParMontant | ParTelephone,
+    ParLibelle
+    | ParMotif
+    | ParSignes
+    | ParDate
+    | ParMontant
+    | ParTelephone
+    | ParParagraphe
+    | ParCodeBarres
+    | ParGroupe,
     Field(discriminator="sorte"),
 ]
 
@@ -159,9 +240,13 @@ class ChampAttendu(_Partie):
     """Partie de la page où la valeur se trouve. Vide : toute la page."""
     ancre: Ancre | None = None
     """La zone se déplace avec ce repère. Vide : elle reste fixe dans la page."""
+    exclusions: list[ZoneRecherche] = Field(default=[], max_length=10)
+    """Parties de la page où ne rien chercher."""
     reperes: list[Repere] = Field(default=[], max_length=10)
     recherches: list[Recherche] = Field(default=[], max_length=10)
     """Essayées dans l'ordre, après les libellés, tant qu'aucune réponse n'est sûre."""
+    script: Annotated[str, Field(max_length=20_000)] = ""
+    """JavaScript facultatif. `preparer` restreint la recherche, `noter` juge chaque réponse."""
     choix: Choix = "aucun"
     exactitude: Exactitude = "normale"
     forme: Motif = ""
@@ -232,9 +317,82 @@ class Script(_Regle):
     modifiables: list[Cle] = Field(default=[], max_length=50)
 
 
+class CalculLigne(_Regle):
+    """Sur chaque ligne d'un tableau, comme quantité × prix = montant."""
+
+    regle: Literal["calcul_ligne"] = "calcul_ligne"
+    tableau: Cle
+    facteurs: list[Cle] = Field(min_length=2, max_length=5)
+    total: Cle
+    tolerance: Decimal = Field(default=Decimal("0.01"), ge=0)
+
+
+class SommeColonne(_Regle):
+    """La somme d'une colonne donne un champ du document, comme le total HT."""
+
+    regle: Literal["somme_colonne"] = "somme_colonne"
+    tableau: Cle
+    colonne: Cle
+    total: Cle
+    tolerance: Decimal = Field(default=Decimal("0.01"), ge=0)
+
+
 Regle = Annotated[
-    Forme | Plage | Liste | Calcul | Comparaison | Doublon | Script, Field(discriminator="regle")
+    Forme | Plage | Liste | Calcul | Comparaison | Doublon | Script | CalculLigne | SommeColonne,
+    Field(discriminator="regle"),
 ]
+
+
+class ColonneAttendue(_Partie):
+    cle: Cle
+    nom: Court
+    genre: Literal[GenreChamp.TEXTE, GenreChamp.NUMERO, GenreChamp.MONTANT, GenreChamp.DATE] = (
+        GenreChamp.TEXTE
+    )
+    titres: list[Court] = Field(default=[], max_length=20)
+    """Titres possibles de la colonne. Vide : son nom."""
+    recherche: Element | None = None
+    """Pour un groupe répété, qui n'a pas de titres."""
+    obligatoire: bool = False
+
+
+class TableauAttendu(_Partie):
+    cle: Cle
+    nom: Court
+    lecture: Literal["titres", "groupe"] = "titres"
+    """« titres » : une ligne de titres donne les colonnes. « groupe » : les mêmes éléments
+    reviennent plusieurs fois, et le premier commence chaque ligne."""
+    colonnes: list[ColonneAttendue] = Field(min_length=1, max_length=20)
+    fin: list[Court] = Field(default=[], max_length=20)
+    """Textes qui terminent le tableau, en plus de « Total » et des mots habituels."""
+    page: Literal["toutes", "premiere", "derniere"] = "toutes"
+    obligatoire: bool = False
+
+    @model_validator(mode="after")
+    def _lisible(self) -> Self:
+        cles = [c.cle for c in self.colonnes]
+        if len(cles) != len(set(cles)):
+            raise ValueError("Deux colonnes ont la même clé")
+        if self.lecture == "groupe" and self.colonnes[0].recherche is None:
+            raise ValueError("Le premier élément d'un groupe répété a besoin d'une recherche")
+        return self
+
+    def colonne(self, cle: str) -> ColonneAttendue | None:
+        return next((c for c in self.colonnes if c.cle == cle), None)
+
+
+class VarianteAttendue(_Partie):
+    """Présentation particulière, reconnue par ce qui est imprimé, comme un numéro fiscal."""
+
+    code: Cle
+    nom: Court
+    reperes: list[Court] = Field(min_length=1, max_length=10)
+    """Tous doivent être imprimés."""
+    champs: list[ChampAttendu] = Field(default=[], max_length=200)
+    """Ils remplacent ceux du type qui ont la même clé."""
+    controles: list[Regle] | None = Field(default=None, max_length=100)
+    """Contrôles du type une fois la variante appliquée. Vide : ceux du type."""
+    tableaux: list[TableauAttendu] = Field(default=[], max_length=10)
 
 
 class TypeAttendu(_Partie):
@@ -245,13 +403,18 @@ class TypeAttendu(_Partie):
     mots: list[Court] = Field(default=[], max_length=100)
     """Mots ou expressions typiques."""
     champs: list[ChampAttendu] = Field(default=[], max_length=200)
+    tableaux: list[TableauAttendu] = Field(default=[], max_length=10)
     controles: list[Regle] = Field(default=[], max_length=100)
+    variantes: list[VarianteAttendue] = Field(default=[], max_length=100)
     seuil: float = Field(default=0.9, ge=0, le=1)
     toujours_verifier: bool = False
     """Pièce KYC ou document avec du manuscrit : une personne le vérifie toujours."""
 
     def champ(self, cle: str) -> ChampAttendu | None:
         return next((c for c in self.champs if c.cle == cle), None)
+
+    def tableau(self, cle: str) -> TableauAttendu | None:
+        return next((t for t in self.tableaux if t.cle == cle), None)
 
     @property
     def avec_manuscrit(self) -> bool:

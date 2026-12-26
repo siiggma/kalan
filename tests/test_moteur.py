@@ -55,6 +55,9 @@ def test_format_du_json(tmp_path: Path) -> None:
         "rotation",
         "erreur",
         "mots",
+        # Ajoutés sans changer le numéro, comme « tableaux ».
+        "codes",
+        "traits",
     ]
     assert Document.model_validate(contenu) == document
 

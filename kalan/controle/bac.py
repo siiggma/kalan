@@ -43,15 +43,27 @@ const montant = (() => {
 """
 
 
-def _executer(code: str, demande: dict[str, Any]) -> dict[str, Any]:
+def _controler(code: str, demande: dict[str, Any]) -> dict[str, Any]:
+    # Le JSON est aussi une valeur JavaScript : rien n'est collé dans du code à la main.
+    champs = json.dumps(demande["champs"])
+    return _executer(code, f"JSON.stringify(valider({{ champs: {champs} }}))", demande)
+
+
+def _rechercher(tache: dict[str, Any], demande: dict[str, Any]) -> dict[str, Any]:
+    """Une fonction absente donne une liste vide : elle est facultative."""
+    nom = {"preparer": "preparer", "noter": "noter"}[tache["fonction"]]
+    entrees = json.dumps(tache["entrees"])
+    appel = f"typeof {nom} === 'function' ? {entrees}.map((x) => {nom}(x) ?? null) : []"
+    return _executer(tache["code"], f"JSON.stringify({appel})", demande)
+
+
+def _executer(code: str, appel: str, demande: dict[str, Any]) -> dict[str, Any]:
     moteur = MiniRacer()
     limites = {"timeout_sec": demande["delai"], "max_memory": demande["memoire"]}
     try:
         moteur.eval(_OUTILS)
         moteur.eval(code, **limites)
-        # Le JSON est aussi une valeur JavaScript : rien n'est collé dans du code à la main.
-        champs = json.dumps(demande["champs"])
-        texte = moteur.eval(f"JSON.stringify(valider({{ champs: {champs} }}))", **limites)
+        texte = moteur.eval(appel, **limites)
     except JSTimeoutException:
         return {"erreur": "a dépassé le temps permis"}
     except JSOOMException:
@@ -72,9 +84,11 @@ def _premiere(erreur: Exception) -> str:
 
 def principal() -> None:
     demande = json.load(sys.stdin)
-    for code in demande["scripts"]:
+    taches: list[tuple[Any, Any]] = [(_controler, code) for code in demande.get("scripts", [])]
+    taches += [(_rechercher, tache) for tache in demande.get("recherches", [])]
+    for faire, tache in taches:
         try:
-            reponse = _executer(code, demande)
+            reponse = faire(tache, demande)
         except Exception as erreur:
             reponse = {"erreur": f"n'a pas pu être exécuté ({type(erreur).__name__})"}
         print(json.dumps(reponse), flush=True)

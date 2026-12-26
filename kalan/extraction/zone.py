@@ -28,6 +28,10 @@ def dans_la_zone(mots: Sequence[Mot], zone: Position | None) -> bool:
     return dedans(mots[0].model_copy(update={"position": reperes.boite(mots)}), zone)
 
 
+def exclue(mots: Sequence[Mot], champ: ChampAttendu) -> bool:
+    return bool(mots) and any(dans_la_zone(mots, zone) for zone in champ.exclusions)
+
+
 def restreindre(ligne: Ligne, debut: int, fin: int, zone: Position | None) -> tuple[int, int]:
     """Partie de la ligne qui est dans la zone. Vide si aucun mot n'y est."""
     if zone is None:
@@ -40,6 +44,6 @@ def permise(pages: Sequence[Page], page: Page, mots: Sequence[Mot], champ: Champ
     """Une valeur trouvée sans libellé doit aussi respecter la zone et les repères."""
     if all(p.numero != page.numero for p in pages_du_champ(pages, champ)):
         return False
-    if not dans_la_zone(mots, reperes.zone_sur(page, champ)):
+    if exclue(mots, champ) or not dans_la_zone(mots, reperes.zone_sur(page, champ)):
         return False
     return not champ.reperes or reperes.noter(page, mots, champ) >= 1

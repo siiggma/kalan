@@ -206,6 +206,132 @@
     "title": "Calcul",
     "type": "object"
    },
+   "CalculLigne-Input": {
+    "additionalProperties": false,
+    "description": "Sur chaque ligne d'un tableau, comme quantité × prix = montant.",
+    "properties": {
+     "facteurs": {
+      "items": {
+       "pattern": "^[a-z][a-z0-9_]{0,49}$",
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 2,
+      "title": "Facteurs",
+      "type": "array"
+     },
+     "gravite": {
+      "default": "bloquant",
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Message",
+      "type": "string"
+     },
+     "regle": {
+      "const": "calcul_ligne",
+      "default": "calcul_ligne",
+      "title": "Regle",
+      "type": "string"
+     },
+     "tableau": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Tableau",
+      "type": "string"
+     },
+     "tolerance": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": "0.01",
+      "title": "Tolerance"
+     },
+     "total": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Total",
+      "type": "string"
+     }
+    },
+    "required": [
+     "tableau",
+     "facteurs",
+     "total"
+    ],
+    "title": "CalculLigne",
+    "type": "object"
+   },
+   "CalculLigne-Output": {
+    "additionalProperties": false,
+    "description": "Sur chaque ligne d'un tableau, comme quantité × prix = montant.",
+    "properties": {
+     "facteurs": {
+      "items": {
+       "pattern": "^[a-z][a-z0-9_]{0,49}$",
+       "type": "string"
+      },
+      "maxItems": 5,
+      "minItems": 2,
+      "title": "Facteurs",
+      "type": "array"
+     },
+     "gravite": {
+      "default": "bloquant",
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Message",
+      "type": "string"
+     },
+     "regle": {
+      "const": "calcul_ligne",
+      "default": "calcul_ligne",
+      "title": "Regle",
+      "type": "string"
+     },
+     "tableau": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Tableau",
+      "type": "string"
+     },
+     "tolerance": {
+      "default": "0.01",
+      "title": "Tolerance",
+      "type": "string"
+     },
+     "total": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Total",
+      "type": "string"
+     }
+    },
+    "required": [
+     "tableau",
+     "facteurs",
+     "total"
+    ],
+    "title": "CalculLigne",
+    "type": "object"
+   },
    "Capacites": {
     "properties": {
      "formats": {
@@ -319,6 +445,17 @@
       ],
       "title": "Position"
      },
+     "raison": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Raison"
+     },
      "score": {
       "anyOf": [
        {
@@ -335,6 +472,17 @@
      "texte": {
       "title": "Texte",
       "type": "string"
+     },
+     "valeur": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Valeur"
      }
     },
     "required": [
@@ -498,6 +646,39 @@
       "title": "Exactitude",
       "type": "string"
      },
+     "exclusions": {
+      "default": [],
+      "items": {
+       "maxItems": 4,
+       "minItems": 4,
+       "prefixItems": [
+        {
+         "maximum": 1.0,
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "maximum": 1.0,
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "maximum": 1.0,
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "maximum": 1.0,
+         "minimum": 0.0,
+         "type": "number"
+        }
+       ],
+       "type": "array"
+      },
+      "maxItems": 10,
+      "title": "Exclusions",
+      "type": "array"
+     },
      "forme": {
       "default": "",
       "maxLength": 200,
@@ -561,10 +742,13 @@
       "items": {
        "discriminator": {
         "mapping": {
+         "code_barres": "#/components/schemas/ParCodeBarres",
          "date": "#/components/schemas/ParDate",
+         "groupe": "#/components/schemas/ParGroupe-Input",
          "libelle": "#/components/schemas/ParLibelle",
          "montant": "#/components/schemas/ParMontant-Input",
          "motif": "#/components/schemas/ParMotif",
+         "paragraphe": "#/components/schemas/ParParagraphe",
          "signes": "#/components/schemas/ParSignes",
          "telephone": "#/components/schemas/ParTelephone"
         },
@@ -588,6 +772,15 @@
         },
         {
          "$ref": "#/components/schemas/ParTelephone"
+        },
+        {
+         "$ref": "#/components/schemas/ParParagraphe"
+        },
+        {
+         "$ref": "#/components/schemas/ParCodeBarres"
+        },
+        {
+         "$ref": "#/components/schemas/ParGroupe-Input"
         }
        ]
       },
@@ -603,6 +796,12 @@
       "maxItems": 10,
       "title": "Reperes",
       "type": "array"
+     },
+     "script": {
+      "default": "",
+      "maxLength": 20000,
+      "title": "Script",
+      "type": "string"
      },
      "seuil": {
       "default": 0.9,
@@ -706,6 +905,39 @@
       "title": "Exactitude",
       "type": "string"
      },
+     "exclusions": {
+      "default": [],
+      "items": {
+       "maxItems": 4,
+       "minItems": 4,
+       "prefixItems": [
+        {
+         "maximum": 1.0,
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "maximum": 1.0,
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "maximum": 1.0,
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "maximum": 1.0,
+         "minimum": 0.0,
+         "type": "number"
+        }
+       ],
+       "type": "array"
+      },
+      "maxItems": 10,
+      "title": "Exclusions",
+      "type": "array"
+     },
      "forme": {
       "default": "",
       "maxLength": 200,
@@ -769,10 +1001,13 @@
       "items": {
        "discriminator": {
         "mapping": {
+         "code_barres": "#/components/schemas/ParCodeBarres",
          "date": "#/components/schemas/ParDate",
+         "groupe": "#/components/schemas/ParGroupe-Output",
          "libelle": "#/components/schemas/ParLibelle",
          "montant": "#/components/schemas/ParMontant-Output",
          "motif": "#/components/schemas/ParMotif",
+         "paragraphe": "#/components/schemas/ParParagraphe",
          "signes": "#/components/schemas/ParSignes",
          "telephone": "#/components/schemas/ParTelephone"
         },
@@ -796,6 +1031,15 @@
         },
         {
          "$ref": "#/components/schemas/ParTelephone"
+        },
+        {
+         "$ref": "#/components/schemas/ParParagraphe"
+        },
+        {
+         "$ref": "#/components/schemas/ParCodeBarres"
+        },
+        {
+         "$ref": "#/components/schemas/ParGroupe-Output"
         }
        ]
       },
@@ -811,6 +1055,12 @@
       "maxItems": 10,
       "title": "Reperes",
       "type": "array"
+     },
+     "script": {
+      "default": "",
+      "maxLength": 20000,
+      "title": "Script",
+      "type": "string"
      },
      "seuil": {
       "default": 0.9,
@@ -862,6 +1112,69 @@
     "title": "ChampAttendu",
     "type": "object"
    },
+   "CodeBarres": {
+    "additionalProperties": false,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "matrice": {
+      "default": false,
+      "title": "Matrice",
+      "type": "boolean"
+     },
+     "position": {
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       }
+      ],
+      "title": "Position",
+      "type": "array"
+     },
+     "sorte": {
+      "title": "Sorte",
+      "type": "string"
+     },
+     "texte": {
+      "title": "Texte",
+      "type": "string"
+     },
+     "vertical": {
+      "default": false,
+      "title": "Vertical",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "id",
+     "texte",
+     "sorte",
+     "position"
+    ],
+    "title": "CodeBarres",
+    "type": "object"
+   },
    "CodeErreur": {
     "enum": [
      "FICHIER_PROTEGE",
@@ -877,6 +1190,17 @@
    "Colonne": {
     "additionalProperties": false,
     "properties": {
+     "cle": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cle"
+     },
      "role": {
       "anyOf": [
        {
@@ -897,6 +1221,178 @@
      "titre"
     ],
     "title": "Colonne",
+    "type": "object"
+   },
+   "ColonneAttendue-Input": {
+    "additionalProperties": false,
+    "properties": {
+     "cle": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Cle",
+      "type": "string"
+     },
+     "genre": {
+      "default": "texte",
+      "enum": [
+       "texte",
+       "numero",
+       "montant",
+       "date"
+      ],
+      "title": "Genre",
+      "type": "string"
+     },
+     "nom": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Nom",
+      "type": "string"
+     },
+     "obligatoire": {
+      "default": false,
+      "title": "Obligatoire",
+      "type": "boolean"
+     },
+     "recherche": {
+      "anyOf": [
+       {
+        "discriminator": {
+         "mapping": {
+          "date": "#/components/schemas/ParDate",
+          "montant": "#/components/schemas/ParMontant-Input",
+          "motif": "#/components/schemas/ParMotif",
+          "signes": "#/components/schemas/ParSignes",
+          "telephone": "#/components/schemas/ParTelephone"
+         },
+         "propertyName": "sorte"
+        },
+        "oneOf": [
+         {
+          "$ref": "#/components/schemas/ParMotif"
+         },
+         {
+          "$ref": "#/components/schemas/ParSignes"
+         },
+         {
+          "$ref": "#/components/schemas/ParDate"
+         },
+         {
+          "$ref": "#/components/schemas/ParMontant-Input"
+         },
+         {
+          "$ref": "#/components/schemas/ParTelephone"
+         }
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recherche"
+     },
+     "titres": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Titres",
+      "type": "array"
+     }
+    },
+    "required": [
+     "cle",
+     "nom"
+    ],
+    "title": "ColonneAttendue",
+    "type": "object"
+   },
+   "ColonneAttendue-Output": {
+    "additionalProperties": false,
+    "properties": {
+     "cle": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Cle",
+      "type": "string"
+     },
+     "genre": {
+      "default": "texte",
+      "enum": [
+       "texte",
+       "numero",
+       "montant",
+       "date"
+      ],
+      "title": "Genre",
+      "type": "string"
+     },
+     "nom": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Nom",
+      "type": "string"
+     },
+     "obligatoire": {
+      "default": false,
+      "title": "Obligatoire",
+      "type": "boolean"
+     },
+     "recherche": {
+      "anyOf": [
+       {
+        "discriminator": {
+         "mapping": {
+          "date": "#/components/schemas/ParDate",
+          "montant": "#/components/schemas/ParMontant-Output",
+          "motif": "#/components/schemas/ParMotif",
+          "signes": "#/components/schemas/ParSignes",
+          "telephone": "#/components/schemas/ParTelephone"
+         },
+         "propertyName": "sorte"
+        },
+        "oneOf": [
+         {
+          "$ref": "#/components/schemas/ParMotif"
+         },
+         {
+          "$ref": "#/components/schemas/ParSignes"
+         },
+         {
+          "$ref": "#/components/schemas/ParDate"
+         },
+         {
+          "$ref": "#/components/schemas/ParMontant-Output"
+         },
+         {
+          "$ref": "#/components/schemas/ParTelephone"
+         }
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recherche"
+     },
+     "titres": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Titres",
+      "type": "array"
+     }
+    },
+    "required": [
+     "cle",
+     "nom"
+    ],
+    "title": "ColonneAttendue",
     "type": "object"
    },
    "Comparaison": {
@@ -1721,6 +2217,14 @@
    "Page": {
     "additionalProperties": false,
     "properties": {
+     "codes": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/CodeBarres"
+      },
+      "title": "Codes",
+      "type": "array"
+     },
      "erreur": {
       "anyOf": [
        {
@@ -1792,6 +2296,14 @@
        }
       ],
       "title": "Source"
+     },
+     "traits": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Trait"
+      },
+      "title": "Traits",
+      "type": "array"
      }
     },
     "required": [
@@ -1800,6 +2312,45 @@
      "hauteur"
     ],
     "title": "Page",
+    "type": "object"
+   },
+   "ParCodeBarres": {
+    "additionalProperties": false,
+    "properties": {
+     "genre": {
+      "default": "tous",
+      "enum": [
+       "tous",
+       "lineaire",
+       "matrice"
+      ],
+      "title": "Genre",
+      "type": "string"
+     },
+     "motif": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Motif",
+      "type": "string"
+     },
+     "sens": {
+      "default": "tous",
+      "enum": [
+       "tous",
+       "horizontal",
+       "vertical"
+      ],
+      "title": "Sens",
+      "type": "string"
+     },
+     "sorte": {
+      "const": "code_barres",
+      "default": "code_barres",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "title": "ParCodeBarres",
     "type": "object"
    },
    "ParDate": {
@@ -1847,6 +2398,138 @@
      }
     },
     "title": "ParDate",
+    "type": "object"
+   },
+   "ParGroupe-Input": {
+    "additionalProperties": false,
+    "description": "Éléments imprimés près les uns des autres. Un seul donne la valeur.",
+    "properties": {
+     "distance": {
+      "default": 30,
+      "maximum": 300.0,
+      "minimum": 1.0,
+      "title": "Distance",
+      "type": "number"
+     },
+     "elements": {
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "date": "#/components/schemas/ParDate",
+         "montant": "#/components/schemas/ParMontant-Input",
+         "motif": "#/components/schemas/ParMotif",
+         "signes": "#/components/schemas/ParSignes",
+         "telephone": "#/components/schemas/ParTelephone"
+        },
+        "propertyName": "sorte"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/ParMotif"
+        },
+        {
+         "$ref": "#/components/schemas/ParSignes"
+        },
+        {
+         "$ref": "#/components/schemas/ParDate"
+        },
+        {
+         "$ref": "#/components/schemas/ParMontant-Input"
+        },
+        {
+         "$ref": "#/components/schemas/ParTelephone"
+        }
+       ]
+      },
+      "maxItems": 6,
+      "minItems": 2,
+      "title": "Elements",
+      "type": "array"
+     },
+     "garde": {
+      "default": 1,
+      "maximum": 6.0,
+      "minimum": 1.0,
+      "title": "Garde",
+      "type": "integer"
+     },
+     "sorte": {
+      "const": "groupe",
+      "default": "groupe",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "required": [
+     "elements"
+    ],
+    "title": "ParGroupe",
+    "type": "object"
+   },
+   "ParGroupe-Output": {
+    "additionalProperties": false,
+    "description": "Éléments imprimés près les uns des autres. Un seul donne la valeur.",
+    "properties": {
+     "distance": {
+      "default": 30,
+      "maximum": 300.0,
+      "minimum": 1.0,
+      "title": "Distance",
+      "type": "number"
+     },
+     "elements": {
+      "items": {
+       "discriminator": {
+        "mapping": {
+         "date": "#/components/schemas/ParDate",
+         "montant": "#/components/schemas/ParMontant-Output",
+         "motif": "#/components/schemas/ParMotif",
+         "signes": "#/components/schemas/ParSignes",
+         "telephone": "#/components/schemas/ParTelephone"
+        },
+        "propertyName": "sorte"
+       },
+       "oneOf": [
+        {
+         "$ref": "#/components/schemas/ParMotif"
+        },
+        {
+         "$ref": "#/components/schemas/ParSignes"
+        },
+        {
+         "$ref": "#/components/schemas/ParDate"
+        },
+        {
+         "$ref": "#/components/schemas/ParMontant-Output"
+        },
+        {
+         "$ref": "#/components/schemas/ParTelephone"
+        }
+       ]
+      },
+      "maxItems": 6,
+      "minItems": 2,
+      "title": "Elements",
+      "type": "array"
+     },
+     "garde": {
+      "default": 1,
+      "maximum": 6.0,
+      "minimum": 1.0,
+      "title": "Garde",
+      "type": "integer"
+     },
+     "sorte": {
+      "const": "groupe",
+      "default": "groupe",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "required": [
+     "elements"
+    ],
+    "title": "ParGroupe",
     "type": "object"
    },
    "ParLibelle": {
@@ -2033,6 +2716,51 @@
      "motif"
     ],
     "title": "ParMotif",
+    "type": "object"
+   },
+   "ParParagraphe": {
+    "additionalProperties": false,
+    "description": "Lignes qui se suivent dans la même colonne, comme une adresse.",
+    "properties": {
+     "alignement": {
+      "default": "tous",
+      "enum": [
+       "tous",
+       "gauche",
+       "droite",
+       "centre"
+      ],
+      "title": "Alignement",
+      "type": "string"
+     },
+     "contient": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Contient",
+      "type": "string"
+     },
+     "maxi": {
+      "default": 8,
+      "maximum": 50.0,
+      "minimum": 1.0,
+      "title": "Maxi",
+      "type": "integer"
+     },
+     "mini": {
+      "default": 2,
+      "maximum": 50.0,
+      "minimum": 1.0,
+      "title": "Mini",
+      "type": "integer"
+     },
+     "sorte": {
+      "const": "paragraphe",
+      "default": "paragraphe",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "title": "ParParagraphe",
     "type": "object"
    },
    "ParSignes": {
@@ -2256,8 +2984,20 @@
    },
    "Repere": {
     "additionalProperties": false,
-    "description": "Texte imprimé qui aide à situer la valeur, sans être son libellé.",
+    "description": "Ce qui aide à situer la valeur sans être son libellé : un texte imprimé, le plus souvent.",
     "properties": {
+     "champ": {
+      "anyOf": [
+       {
+        "pattern": "^[a-z][a-z0-9_]{0,49}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Champ"
+     },
      "cote": {
       "default": "dessous",
       "enum": [
@@ -2282,6 +3022,12 @@
       ],
       "title": "Distance"
      },
+     "nom": {
+      "default": "",
+      "pattern": "^([a-z][a-z0-9_]{0,49})?$",
+      "title": "Nom",
+      "type": "string"
+     },
      "presence": {
       "default": "facultatif",
       "enum": [
@@ -2292,9 +3038,37 @@
       "title": "Presence",
       "type": "string"
      },
+     "sens": {
+      "default": "horizontal",
+      "enum": [
+       "horizontal",
+       "vertical"
+      ],
+      "title": "Sens",
+      "type": "string"
+     },
+     "sorte": {
+      "default": "texte",
+      "enum": [
+       "texte",
+       "champ",
+       "trait",
+       "blanc",
+       "code_barres"
+      ],
+      "title": "Sorte",
+      "type": "string"
+     },
+     "taille": {
+      "default": 20,
+      "maximum": 1000.0,
+      "minimum": 0.0,
+      "title": "Taille",
+      "type": "number"
+     },
      "texte": {
+      "default": "",
       "maxLength": 200,
-      "minLength": 1,
       "title": "Texte",
       "type": "string"
      },
@@ -2306,9 +3080,6 @@
       "type": "number"
      }
     },
-    "required": [
-     "texte"
-    ],
     "title": "Repere",
     "type": "object"
    },
@@ -2428,9 +3199,136 @@
     "title": "Script",
     "type": "object"
    },
+   "SommeColonne-Input": {
+    "additionalProperties": false,
+    "description": "La somme d'une colonne donne un champ du document, comme le total HT.",
+    "properties": {
+     "colonne": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Colonne",
+      "type": "string"
+     },
+     "gravite": {
+      "default": "bloquant",
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Message",
+      "type": "string"
+     },
+     "regle": {
+      "const": "somme_colonne",
+      "default": "somme_colonne",
+      "title": "Regle",
+      "type": "string"
+     },
+     "tableau": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Tableau",
+      "type": "string"
+     },
+     "tolerance": {
+      "anyOf": [
+       {
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "default": "0.01",
+      "title": "Tolerance"
+     },
+     "total": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Total",
+      "type": "string"
+     }
+    },
+    "required": [
+     "tableau",
+     "colonne",
+     "total"
+    ],
+    "title": "SommeColonne",
+    "type": "object"
+   },
+   "SommeColonne-Output": {
+    "additionalProperties": false,
+    "description": "La somme d'une colonne donne un champ du document, comme le total HT.",
+    "properties": {
+     "colonne": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Colonne",
+      "type": "string"
+     },
+     "gravite": {
+      "default": "bloquant",
+      "enum": [
+       "bloquant",
+       "avertissement"
+      ],
+      "title": "Gravite",
+      "type": "string"
+     },
+     "message": {
+      "default": "",
+      "maxLength": 300,
+      "title": "Message",
+      "type": "string"
+     },
+     "regle": {
+      "const": "somme_colonne",
+      "default": "somme_colonne",
+      "title": "Regle",
+      "type": "string"
+     },
+     "tableau": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Tableau",
+      "type": "string"
+     },
+     "tolerance": {
+      "default": "0.01",
+      "title": "Tolerance",
+      "type": "string"
+     },
+     "total": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Total",
+      "type": "string"
+     }
+    },
+    "required": [
+     "tableau",
+     "colonne",
+     "total"
+    ],
+    "title": "SommeColonne",
+    "type": "object"
+   },
    "Tableau": {
     "additionalProperties": false,
     "properties": {
+     "cle": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cle"
+     },
      "colonnes": {
       "items": {
        "$ref": "#/components/schemas/Colonne"
@@ -2459,6 +3357,187 @@
      "lignes"
     ],
     "title": "Tableau",
+    "type": "object"
+   },
+   "TableauAttendu-Input": {
+    "additionalProperties": false,
+    "properties": {
+     "cle": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Cle",
+      "type": "string"
+     },
+     "colonnes": {
+      "items": {
+       "$ref": "#/components/schemas/ColonneAttendue-Input"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Colonnes",
+      "type": "array"
+     },
+     "fin": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Fin",
+      "type": "array"
+     },
+     "lecture": {
+      "default": "titres",
+      "enum": [
+       "titres",
+       "groupe"
+      ],
+      "title": "Lecture",
+      "type": "string"
+     },
+     "nom": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Nom",
+      "type": "string"
+     },
+     "obligatoire": {
+      "default": false,
+      "title": "Obligatoire",
+      "type": "boolean"
+     },
+     "page": {
+      "default": "toutes",
+      "enum": [
+       "toutes",
+       "premiere",
+       "derniere"
+      ],
+      "title": "Page",
+      "type": "string"
+     }
+    },
+    "required": [
+     "cle",
+     "nom",
+     "colonnes"
+    ],
+    "title": "TableauAttendu",
+    "type": "object"
+   },
+   "TableauAttendu-Output": {
+    "additionalProperties": false,
+    "properties": {
+     "cle": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Cle",
+      "type": "string"
+     },
+     "colonnes": {
+      "items": {
+       "$ref": "#/components/schemas/ColonneAttendue-Output"
+      },
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Colonnes",
+      "type": "array"
+     },
+     "fin": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Fin",
+      "type": "array"
+     },
+     "lecture": {
+      "default": "titres",
+      "enum": [
+       "titres",
+       "groupe"
+      ],
+      "title": "Lecture",
+      "type": "string"
+     },
+     "nom": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Nom",
+      "type": "string"
+     },
+     "obligatoire": {
+      "default": false,
+      "title": "Obligatoire",
+      "type": "boolean"
+     },
+     "page": {
+      "default": "toutes",
+      "enum": [
+       "toutes",
+       "premiere",
+       "derniere"
+      ],
+      "title": "Page",
+      "type": "string"
+     }
+    },
+    "required": [
+     "cle",
+     "nom",
+     "colonnes"
+    ],
+    "title": "TableauAttendu",
+    "type": "object"
+   },
+   "Trait": {
+    "additionalProperties": false,
+    "properties": {
+     "position": {
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       }
+      ],
+      "title": "Position",
+      "type": "array"
+     },
+     "sens": {
+      "enum": [
+       "horizontal",
+       "vertical"
+      ],
+      "title": "Sens",
+      "type": "string"
+     }
+    },
+    "required": [
+     "sens",
+     "position"
+    ],
+    "title": "Trait",
     "type": "object"
    },
    "Traitement": {
@@ -2572,12 +3651,14 @@
        "discriminator": {
         "mapping": {
          "calcul": "#/components/schemas/Calcul-Input",
+         "calcul_ligne": "#/components/schemas/CalculLigne-Input",
          "comparaison": "#/components/schemas/Comparaison",
          "doublon": "#/components/schemas/Doublon",
          "forme": "#/components/schemas/Forme",
          "liste": "#/components/schemas/Liste",
          "plage": "#/components/schemas/Plage",
-         "script": "#/components/schemas/Script"
+         "script": "#/components/schemas/Script",
+         "somme_colonne": "#/components/schemas/SommeColonne-Input"
         },
         "propertyName": "regle"
        },
@@ -2602,6 +3683,12 @@
         },
         {
          "$ref": "#/components/schemas/Script"
+        },
+        {
+         "$ref": "#/components/schemas/CalculLigne-Input"
+        },
+        {
+         "$ref": "#/components/schemas/SommeColonne-Input"
         }
        ]
       },
@@ -2633,6 +3720,15 @@
       "title": "Seuil",
       "type": "number"
      },
+     "tableaux": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/TableauAttendu-Input"
+      },
+      "maxItems": 10,
+      "title": "Tableaux",
+      "type": "array"
+     },
      "titres": {
       "default": [],
       "items": {
@@ -2648,6 +3744,15 @@
       "default": false,
       "title": "Toujours Verifier",
       "type": "boolean"
+     },
+     "variantes": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/VarianteAttendue-Input"
+      },
+      "maxItems": 100,
+      "title": "Variantes",
+      "type": "array"
      }
     },
     "required": [
@@ -2680,12 +3785,14 @@
        "discriminator": {
         "mapping": {
          "calcul": "#/components/schemas/Calcul-Output",
+         "calcul_ligne": "#/components/schemas/CalculLigne-Output",
          "comparaison": "#/components/schemas/Comparaison",
          "doublon": "#/components/schemas/Doublon",
          "forme": "#/components/schemas/Forme",
          "liste": "#/components/schemas/Liste",
          "plage": "#/components/schemas/Plage",
-         "script": "#/components/schemas/Script"
+         "script": "#/components/schemas/Script",
+         "somme_colonne": "#/components/schemas/SommeColonne-Output"
         },
         "propertyName": "regle"
        },
@@ -2710,6 +3817,12 @@
         },
         {
          "$ref": "#/components/schemas/Script"
+        },
+        {
+         "$ref": "#/components/schemas/CalculLigne-Output"
+        },
+        {
+         "$ref": "#/components/schemas/SommeColonne-Output"
         }
        ]
       },
@@ -2741,6 +3854,15 @@
       "title": "Seuil",
       "type": "number"
      },
+     "tableaux": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/TableauAttendu-Output"
+      },
+      "maxItems": 10,
+      "title": "Tableaux",
+      "type": "array"
+     },
      "titres": {
       "default": [],
       "items": {
@@ -2756,6 +3878,15 @@
       "default": false,
       "title": "Toujours Verifier",
       "type": "boolean"
+     },
+     "variantes": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/VarianteAttendue-Output"
+      },
+      "maxItems": 100,
+      "title": "Variantes",
+      "type": "array"
      }
     },
     "required": [
@@ -2806,6 +3937,17 @@
        }
       ],
       "title": "Valeur"
+     },
+     "variante": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variante"
      }
     },
     "required": [
@@ -2813,6 +3955,226 @@
      "score"
     ],
     "title": "TypeReconnu",
+    "type": "object"
+   },
+   "VarianteAttendue-Input": {
+    "additionalProperties": false,
+    "description": "Présentation particulière, reconnue par ce qui est imprimé, comme un numéro fiscal.",
+    "properties": {
+     "champs": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ChampAttendu-Input"
+      },
+      "maxItems": 200,
+      "title": "Champs",
+      "type": "array"
+     },
+     "code": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Code",
+      "type": "string"
+     },
+     "controles": {
+      "anyOf": [
+       {
+        "items": {
+         "discriminator": {
+          "mapping": {
+           "calcul": "#/components/schemas/Calcul-Input",
+           "calcul_ligne": "#/components/schemas/CalculLigne-Input",
+           "comparaison": "#/components/schemas/Comparaison",
+           "doublon": "#/components/schemas/Doublon",
+           "forme": "#/components/schemas/Forme",
+           "liste": "#/components/schemas/Liste",
+           "plage": "#/components/schemas/Plage",
+           "script": "#/components/schemas/Script",
+           "somme_colonne": "#/components/schemas/SommeColonne-Input"
+          },
+          "propertyName": "regle"
+         },
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/Forme"
+          },
+          {
+           "$ref": "#/components/schemas/Plage"
+          },
+          {
+           "$ref": "#/components/schemas/Liste"
+          },
+          {
+           "$ref": "#/components/schemas/Calcul-Input"
+          },
+          {
+           "$ref": "#/components/schemas/Comparaison"
+          },
+          {
+           "$ref": "#/components/schemas/Doublon"
+          },
+          {
+           "$ref": "#/components/schemas/Script"
+          },
+          {
+           "$ref": "#/components/schemas/CalculLigne-Input"
+          },
+          {
+           "$ref": "#/components/schemas/SommeColonne-Input"
+          }
+         ]
+        },
+        "maxItems": 100,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Controles"
+     },
+     "nom": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Nom",
+      "type": "string"
+     },
+     "reperes": {
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "title": "Reperes",
+      "type": "array"
+     },
+     "tableaux": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/TableauAttendu-Input"
+      },
+      "maxItems": 10,
+      "title": "Tableaux",
+      "type": "array"
+     }
+    },
+    "required": [
+     "code",
+     "nom",
+     "reperes"
+    ],
+    "title": "VarianteAttendue",
+    "type": "object"
+   },
+   "VarianteAttendue-Output": {
+    "additionalProperties": false,
+    "description": "Présentation particulière, reconnue par ce qui est imprimé, comme un numéro fiscal.",
+    "properties": {
+     "champs": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/ChampAttendu-Output"
+      },
+      "maxItems": 200,
+      "title": "Champs",
+      "type": "array"
+     },
+     "code": {
+      "pattern": "^[a-z][a-z0-9_]{0,49}$",
+      "title": "Code",
+      "type": "string"
+     },
+     "controles": {
+      "anyOf": [
+       {
+        "items": {
+         "discriminator": {
+          "mapping": {
+           "calcul": "#/components/schemas/Calcul-Output",
+           "calcul_ligne": "#/components/schemas/CalculLigne-Output",
+           "comparaison": "#/components/schemas/Comparaison",
+           "doublon": "#/components/schemas/Doublon",
+           "forme": "#/components/schemas/Forme",
+           "liste": "#/components/schemas/Liste",
+           "plage": "#/components/schemas/Plage",
+           "script": "#/components/schemas/Script",
+           "somme_colonne": "#/components/schemas/SommeColonne-Output"
+          },
+          "propertyName": "regle"
+         },
+         "oneOf": [
+          {
+           "$ref": "#/components/schemas/Forme"
+          },
+          {
+           "$ref": "#/components/schemas/Plage"
+          },
+          {
+           "$ref": "#/components/schemas/Liste"
+          },
+          {
+           "$ref": "#/components/schemas/Calcul-Output"
+          },
+          {
+           "$ref": "#/components/schemas/Comparaison"
+          },
+          {
+           "$ref": "#/components/schemas/Doublon"
+          },
+          {
+           "$ref": "#/components/schemas/Script"
+          },
+          {
+           "$ref": "#/components/schemas/CalculLigne-Output"
+          },
+          {
+           "$ref": "#/components/schemas/SommeColonne-Output"
+          }
+         ]
+        },
+        "maxItems": 100,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Controles"
+     },
+     "nom": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Nom",
+      "type": "string"
+     },
+     "reperes": {
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "title": "Reperes",
+      "type": "array"
+     },
+     "tableaux": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/TableauAttendu-Output"
+      },
+      "maxItems": 10,
+      "title": "Tableaux",
+      "type": "array"
+     }
+    },
+    "required": [
+     "code",
+     "nom",
+     "reperes"
+    ],
+    "title": "VarianteAttendue",
     "type": "object"
    }
   },

@@ -16,7 +16,17 @@ from dataclasses import dataclass
 from kalan import analyse
 from kalan.appris import ModeleAppris
 from kalan.controle.regles import Contexte, prouves
-from kalan.extraction import calcul, cles, libre, memoire, mentions, tableau
+from kalan.extraction import (
+    calcul,
+    cles,
+    libre,
+    lignes_reglees,
+    memoire,
+    mentions,
+    reperes,
+    tableau,
+)
+from kalan.extraction.juge import rejuger
 from kalan.extraction.libre import LecteurLibre
 from kalan.extraction.memoire import Exemple
 from kalan.modeles import Document
@@ -46,7 +56,7 @@ def analyser(
 ) -> Document:
     """Reconnaît le type, extrait les champs et les contrôle."""
     lu = extraire(document, types, type_impose, aides)
-    attendu = analyse.trouver(types, lu.type.valeur if lu.type else None)
+    attendu = analyse.retenu(types, lu)
     return analyse.appliquer_controles(lu, attendu, contexte) if attendu else lu
 
 
@@ -60,7 +70,15 @@ def extraire(
     aides = aides or Aides()
     # Les contrôles d'un type servent de preuves plus bas, mais ses scripts ne sont pas lancés ici.
     document = avec_tableaux(document)
-    muets = [t.model_copy(update={"controles": []}) for t in types]
+    muets = [
+        t.model_copy(
+            update={
+                "controles": [],
+                "variantes": [v.model_copy(update={"controles": []}) for v in t.variantes],
+            }
+        )
+        for t in types
+    ]
     lu = analyse.analyser(
         document,
         muets,
@@ -68,12 +86,20 @@ def extraire(
         classeur=aides.modele.classeur() if aides.modele else None,
         extracteur=aides.modele.extracteur() if aides.modele else None,
     )
-    attendu = analyse.trouver(types, lu.type.valeur if lu.type else None)
+    attendu = analyse.retenu(types, lu)
     if attendu is None:
         return lu
+    if attendu.tableaux:
+        # Un tableau réglé passe avant celui que Kalan a trouvé seul sur la même page.
+        regles = lignes_reglees.chercher(lu.pages, attendu.tableaux)
+        lu = lu.model_copy(update={"tableaux": [*regles, *lu.tableaux]})
     # « Valeur obligatoire » serait périmé dès que la suite trouve la valeur.
     lu = lu.model_copy(update={"controles": []})
     exemples = aides.exemples(attendu.code)
+    if lu.type and lu.type.variante:
+        # Les documents de la même présentation passent en premier.
+        exemples = [*aides.exemples(lu.type.variante), *exemples]
+    attendu = _avec_places(lu, attendu)
     lu = memoire.completer(lu, attendu, exemples)
     if exemples:
         # Ce calcul a ses propres bibliothèques : il n'est chargé que s'il sert.
@@ -83,7 +109,25 @@ def extraire(
     lu = calcul.completer(lu, attendu)
     lu = cles.completer(lu, attendu)
     lu = mentions.completer(lu, attendu)
-    return _avec_libre(lu, attendu, aides.libre) if aides.libre else lu
+    if aides.libre:
+        lu = _avec_libre(lu, attendu, aides.libre)
+    if any(c.script for c in attendu.champs):
+        lu = lu.model_copy(update={"champs": rejuger(lu.pages, attendu, lu.champs)})
+    return lu
+
+
+def _avec_places(lu: Document, attendu: TypeAttendu) -> TypeAttendu:
+    """Les repères qui sont d'autres champs prennent la place trouvée par leur libellé."""
+    if not any(r.champ for c in attendu.champs for r in c.reperes):
+        return attendu
+    mots = {m.id: (p.numero, m) for p in lu.pages for m in p.mots}
+    places = {
+        c.cle: (ici[0][0], reperes.boite([m for _, m in ici]))
+        for c in lu.champs
+        if c.valeur and (ici := [mots[id_] for id_ in c.mots if id_ in mots])
+    }
+    champs = [reperes.resoudre(c, places) for c in attendu.champs]
+    return attendu.model_copy(update={"champs": champs})
 
 
 def avec_tableaux(document: Document) -> Document:

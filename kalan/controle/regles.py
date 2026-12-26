@@ -12,6 +12,7 @@ from kalan.modeles import Controle
 from kalan.texte import simplifier
 from kalan.types import (
     Calcul,
+    CalculLigne,
     ChampAttendu,
     Comparaison,
     Doublon,
@@ -20,6 +21,7 @@ from kalan.types import (
     Plage,
     Regle,
     Script,
+    SommeColonne,
     TypeAttendu,
 )
 from kalan.valeurs import GenreChamp, ValeurRefusee, normaliser
@@ -35,6 +37,8 @@ class Contexte:
     """Valeurs du même champ dans les autres documents du dossier."""
     doublons: Collection[str] = ()
     """Champs dont la valeur existe déjà dans un document d'un autre dossier."""
+    tableaux: Mapping[str, Sequence[Mapping[str, str]]] = field(default_factory=dict)
+    """Lignes de chaque tableau réglé, avec la valeur de chaque colonne."""
 
 
 @dataclass(frozen=True)
@@ -59,6 +63,11 @@ def controler(attendu: TypeAttendu, valeurs: Valeurs, contexte: Contexte | None 
         for c in attendu.champs
         if c.obligatoire and not finales.get(c.cle)
     ]
+    simples += [
+        Controle(champs=[t.cle], gravite="bloquant", message=f"{t.nom} : aucune ligne lue")
+        for t in attendu.tableaux
+        if t.obligatoire and not contexte.tableaux.get(t.cle)
+    ]
     for regle_simple in attendu.controles:
         simples += _simple(attendu, regle_simple, finales, contexte)
     return Bilan(simples + refus, modifies)
@@ -67,7 +76,7 @@ def controler(attendu: TypeAttendu, valeurs: Valeurs, contexte: Contexte | None 
 def _simple(
     attendu: TypeAttendu, regle: Regle, valeurs: Valeurs, contexte: Contexte
 ) -> list[Controle]:
-    noms = {c.cle: c.nom for c in attendu.champs}
+    noms = {c.cle: c.nom for c in attendu.champs} | {t.cle: t.nom for t in attendu.tableaux}
     champs: Sequence[str] = []
     message = None
     match regle:
@@ -90,6 +99,11 @@ def _simple(
             autres = {v for v in contexte.dossier.get(cle, ()) if v}
             if valeurs.get(cle) and autres - {valeurs[cle]}:
                 message = "la valeur change d'un document à l'autre du dossier"
+        case CalculLigne():
+            return _calcul_ligne(attendu, regle, contexte)
+        case SommeColonne():
+            champs = [regle.tableau, regle.total]
+            message = _somme(regle, valeurs, contexte)
         case Doublon(champ=cle):
             champs = [cle]
             if valeurs.get(cle) and cle in contexte.doublons:
@@ -162,6 +176,45 @@ def _calcul(regle: Calcul, valeurs: Valeurs) -> str | None:
     except ValeurRefusee:
         return "un montant du calcul n'est pas un nombre"
     return None if abs(ecart) <= regle.tolerance else f"le calcul donne un écart de {ecart:f}"
+
+
+def _calcul_ligne(attendu: TypeAttendu, regle: CalculLigne, contexte: Contexte) -> list[Controle]:
+    """Une ligne incomplète n'est pas contrôlée."""
+    tableau = attendu.tableau(regle.tableau)
+    nom = tableau.nom if tableau else regle.tableau
+    refus = []
+    for rang, ligne in enumerate(contexte.tableaux.get(regle.tableau, ()), 1):
+        if not all(ligne.get(c) for c in (*regle.facteurs, regle.total)):
+            continue
+        try:
+            produit = Decimal(1)
+            for facteur in regle.facteurs:
+                produit *= Decimal(normaliser(GenreChamp.MONTANT, ligne[facteur]))
+            ecart = produit - Decimal(normaliser(GenreChamp.MONTANT, ligne[regle.total]))
+        except ValeurRefusee:
+            message = "une valeur du calcul n'est pas un nombre"
+        else:
+            if abs(ecart) <= regle.tolerance:
+                continue
+            message = f"le calcul donne un écart de {ecart.normalize():f}"
+        texte = f"{nom}, ligne {rang} : {regle.message or message}"
+        refus.append(Controle(champs=[regle.tableau], gravite=regle.gravite, message=texte))
+    return refus
+
+
+def _somme(regle: SommeColonne, valeurs: Valeurs, contexte: Contexte) -> str | None:
+    lignes = contexte.tableaux.get(regle.tableau, ())
+    montants = [ligne[regle.colonne] for ligne in lignes if ligne.get(regle.colonne)]
+    if not montants or not valeurs.get(regle.total):
+        return None
+    try:
+        somme = sum((Decimal(normaliser(GenreChamp.MONTANT, m)) for m in montants), Decimal(0))
+        ecart = somme - Decimal(normaliser(GenreChamp.MONTANT, valeurs[regle.total]))
+    except ValeurRefusee:
+        return "une valeur de la colonne n'est pas un nombre"
+    if abs(ecart) <= regle.tolerance:
+        return None
+    return f"la somme des lignes donne un écart de {ecart.normalize():f}"
 
 
 def prouves(attendu: TypeAttendu, valeurs: Valeurs, proposes: Collection[str] = ()) -> set[str]:

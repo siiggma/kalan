@@ -16,7 +16,7 @@ import numpy as np
 from kalan import chaine, langue, profils
 from kalan.controle.regles import Contexte
 from kalan.erreurs import CodeErreur, ErreurKalan
-from kalan.lecture import bureautique, images, nettoyage, pdf
+from kalan.lecture import bureautique, dessins, images, nettoyage, pdf
 from kalan.lecture.formats import Format, Limites, verifier
 from kalan.lecture.pdf import PageSource
 from kalan.manuscrit import LecteurManuscrit
@@ -151,6 +151,9 @@ class Kalan:
                 self._lire_images_posees(page, image, source.images)
         elif image is not None:
             image = self._lire_image(page, image)
+        if image is not None:
+            page.codes = dessins.codes(image, page.numero)
+            page.traits = dessins.traits(image)
         page.langue = langue.reconnaitre((m.texte for m in page.mots), self.langues)
         return page, image
 

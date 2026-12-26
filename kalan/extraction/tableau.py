@@ -5,7 +5,7 @@ L'en-tête donne les colonnes : aucun modèle n'est nécessaire, et chaque cellu
 
 import re
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from statistics import median
 
@@ -42,15 +42,17 @@ _LIGNES_VIDES = 4.0
 
 
 @dataclass
-class _Zone:
+class Zone:
     role: str
     titre: str
     gauche: float
     droite: float
+    cle: str | None = None
+    """Colonne réglée par une personne."""
 
 
 @dataclass
-class _Rangee:
+class Rangee:
     cellules: dict[int, list[Mot]] = field(default_factory=dict)
     bas: float = 0.0
 
@@ -61,19 +63,19 @@ def chercher(pages: Sequence[Page]) -> list[Tableau]:
 
 
 def _dans(page: Page) -> list[Tableau]:
-    lues, trouves, rang = _redresser(page), list[Tableau](), 0
+    lues, trouves, rang = redresser(page), list[Tableau](), 0
     while rang < len(lues):
         zones = _colonnes(lues[rang])
         if zones is None:
             rang += 1
             continue
-        rangees, rang = _lire(lues, rang, zones)
+        rangees, rang = lire(lues, rang, zones)
         if rangees:
-            trouves.append(_tableau(page.numero, zones, rangees))
+            trouves.append(assembler_tableau(page.numero, zones, rangees))
     return trouves
 
 
-def _redresser(page: Page) -> list[Ligne]:
+def redresser(page: Page) -> list[Ligne]:
     """Sur une photo, une ligne penche encore un peu : ses deux bouts semblent sur deux lignes."""
     lues = lignes(page)
     if not page.mots or not page.hauteur:
@@ -118,7 +120,7 @@ def _milieu(mot: Mot) -> float:
     return (mot.position[1] + mot.position[3]) / 2
 
 
-def _groupes(ligne: Ligne) -> list[list[Mot]]:
+def groupes(ligne: Ligne) -> list[list[Mot]]:
     """Les mots de chaque colonne, coupés aux grands blancs."""
     rendus, debut = list[list[Mot]](), 0
     for part in ligne.texte.split("\t"):
@@ -132,15 +134,15 @@ def _role(mot: str) -> str | None:
     return next((r for r, m in _MOTIFS.items() if m.fullmatch(net)), None)
 
 
-def _colonnes(ligne: Ligne) -> list[_Zone] | None:
-    zones, inconnus = list[_Zone](), 0
-    for groupe in _groupes(ligne):
+def _colonnes(ligne: Ligne) -> list[Zone] | None:
+    zones, inconnus = list[Zone](), 0
+    for groupe in groupes(ligne):
         for titre in _titres(groupe):
             role = next((r for m in titre if (r := _role(m.texte))), None)
             if role is None:
                 inconnus += 1
             texte = " ".join(m.texte for m in titre)
-            zones.append(_Zone(role or "", texte, titre[0].position[0], titre[-1].position[2]))
+            zones.append(Zone(role or "", texte, titre[0].position[0], titre[-1].position[2]))
     roles = {z.role for z in zones} - {""}
     if len(roles) < 3 or inconnus > len(roles) or _FIN.match(ligne.simple):
         return None
@@ -167,8 +169,15 @@ def _titres(groupe: Sequence[Mot]) -> list[list[Mot]]:
     return titres
 
 
-def _lire(lues: Sequence[Ligne], entete: int, zones: Sequence[_Zone]) -> tuple[list[_Rangee], int]:
-    rangees, rang = list[_Rangee](), entete + 1
+def lire(
+    lues: Sequence[Ligne],
+    entete: int,
+    zones: Sequence[Zone],
+    minimum: int = 2,
+    fini: Callable[[Ligne], bool] = lambda ligne: _FIN.match(ligne.simple) is not None,
+) -> tuple[list[Rangee], int]:
+    """`minimum` : colonnes de chiffres remplies à partir desquelles une ligne commence."""
+    rangees, rang = list[Rangee](), entete + 1
     premier = lues[entete].mots(0, len(lues[entete].texte))
     hauteur = max(m.position[3] - m.position[1] for m in premier)
     bas = max(m.position[3] for m in premier)
@@ -176,9 +185,7 @@ def _lire(lues: Sequence[Ligne], entete: int, zones: Sequence[_Zone]) -> tuple[l
     while rang < len(lues):
         ligne = lues[rang]
         mots = ligne.mots(0, len(ligne.texte))
-        if _FIN.match(ligne.simple) or min(m.position[1] for m in mots) - bas > (
-            _LIGNES_VIDES * hauteur
-        ):
+        if fini(ligne) or min(m.position[1] for m in mots) - bas > (_LIGNES_VIDES * hauteur):
             break
         cellules = _ranger(mots, zones)
         bas = max(m.position[3] for m in mots)
@@ -187,11 +194,11 @@ def _lire(lues: Sequence[Ligne], entete: int, zones: Sequence[_Zone]) -> tuple[l
             for i, ms in cellules.items()
             if zones[i].role in _CHIFFRES and any(_NOMBRE.search(m.texte) for m in ms)
         )
-        if chiffres >= 2:
+        if chiffres >= minimum:
             if avant:  # Un libellé commencé au-dessus de sa ligne de chiffres.
                 cellules = {i: avant.get(i, []) + cellules.get(i, []) for i in avant | cellules}
                 avant = None
-            rangees.append(_Rangee(cellules, bas))
+            rangees.append(Rangee(cellules, bas))
         elif rangees:
             for i, ms in cellules.items():
                 rangees[-1].cellules.setdefault(i, []).extend(ms)
@@ -201,14 +208,14 @@ def _lire(lues: Sequence[Ligne], entete: int, zones: Sequence[_Zone]) -> tuple[l
     return rangees, rang
 
 
-def _ranger(mots: Sequence[Mot], zones: Sequence[_Zone]) -> dict[int, list[Mot]]:
+def _ranger(mots: Sequence[Mot], zones: Sequence[Zone]) -> dict[int, list[Mot]]:
     cellules = dict[int, list[Mot]]()
     for mot in mots:
         cellules.setdefault(_place(mot, zones), []).append(mot)
     return cellules
 
 
-def _place(mot: Mot, zones: Sequence[_Zone]) -> int:
+def _place(mot: Mot, zones: Sequence[Zone]) -> int:
     """La colonne sous laquelle est le mot. Un libellé dépasse souvent de son titre."""
     gauche, _, droite, _ = mot.position
     communs = [min(droite, z.droite) - max(gauche, z.gauche) for z in zones]
@@ -223,21 +230,21 @@ def _place(mot: Mot, zones: Sequence[_Zone]) -> int:
     return ecarts.index(min(ecarts))
 
 
-def _avant(mot: Mot, rang: int, zones: Sequence[_Zone]) -> bool:
+def _avant(mot: Mot, rang: int, zones: Sequence[Zone]) -> bool:
     """Vrai entre le titre du libellé et la colonne suivante."""
     suite = zones[rang + 1].gauche if rang + 1 < len(zones) else 1.0
     return zones[rang].gauche < mot.position[2] < suite
 
 
-def _tableau(page: int, zones: Sequence[_Zone], rangees: Sequence[_Rangee]) -> Tableau:
+def assembler_tableau(page: int, zones: Sequence[Zone], rangees: Sequence[Rangee]) -> Tableau:
     return Tableau(
         page=page,
         colonnes=[Colonne(titre=z.titre, role=z.role or None) for z in zones],
-        lignes=[[_cellule(r.cellules.get(i, [])) for i in range(len(zones))] for r in rangees],
+        lignes=[[cellule(r.cellules.get(i, [])) for i in range(len(zones))] for r in rangees],
     )
 
 
-def _cellule(mots: Sequence[Mot]) -> Cellule:
+def cellule(mots: Sequence[Mot]) -> Cellule:
     if not mots:
         return Cellule(texte="", position=None, score=None)
     scores = [m.score for m in mots if m.score is not None]

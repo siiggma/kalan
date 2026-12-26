@@ -148,7 +148,7 @@ class Imprime:
         with durees.mesurer("analyse"):
             coupures = decoupage.chercher(document.pages, types, options.identifiants)
             lu = chaine.extraire(document, types, options.type_impose, aides)
-            attendu = analyse.trouver(types, lu.type.valeur if lu.type else None)
+            attendu = analyse.retenu(types, lu)
             suite = attendu is not None and (
                 self._a_la_main([attendu], options) or _a_relire(self._outils, lu, attendu, options)
             )
@@ -200,8 +200,8 @@ class Lent:
         from kalan import analyse
 
         avant = Resultat.model_validate_json(travail.precedent or b"")
-        code = avant.document.type.valeur if avant.document.type else None
-        attendu = next(t for t in _TYPES.validate_json(travail.types) if t.code == code)
+        attendu = analyse.retenu(_TYPES.validate_json(travail.types), avant.document)
+        assert attendu is not None
         options = Options.model_validate_json(travail.options)
         durees, lu = _Durees(avant.durees_ms), avant.document
         if attendu.avec_manuscrit and options.manuscrit and self._outils.manuscrit:

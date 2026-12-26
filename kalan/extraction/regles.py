@@ -10,13 +10,23 @@ from decimal import Decimal
 
 import regex
 
-from kalan.extraction import dates, recherche, reperes
-from kalan.extraction.conversion import DELAI, convertir
-from kalan.extraction.zone import dans_la_zone, dedans, pages_du_champ, restreindre
+from kalan.extraction import blocs, dates, groupes, recherche, reperes
+from kalan.extraction.candidat import DOUTE, Candidat, Lues
+from kalan.extraction.conversion import DELAI, convertir, respecte
+from kalan.extraction.juge import Juge
+from kalan.extraction.zone import dans_la_zone, dedans, exclue, pages_du_champ, restreindre
 from kalan.manuscrit import A_LIRE
-from kalan.modeles import Champ, Mot, Page
+from kalan.modeles import Champ, Mot, Page, Position
 from kalan.texte import Ligne, assembler, lignes, occurrences, simplifier
-from kalan.types import ChampAttendu, ParLibelle, Recherche, TypeAttendu
+from kalan.types import (
+    ChampAttendu,
+    ParCodeBarres,
+    ParGroupe,
+    ParLibelle,
+    ParParagraphe,
+    Recherche,
+    TypeAttendu,
+)
 from kalan.valeurs import GenreChamp
 
 _A_DROITE, _EN_DESSOUS = 0.95, 0.85
@@ -26,7 +36,6 @@ _AILLEURS = 0.95
 """À gauche ou au-dessus : la personne a réglé cette place elle-même."""
 _DANS_LA_ZONE = 0.85
 _LIBELLE_MAL_LU = 0.8
-_DOUTE = 0.5
 _PAR_RECHERCHE = 0.92
 LOIN_DU_REPERE = "Valeur un peu loin de sa place habituelle, à confirmer"
 SANS_REPONSE = "Aucune recherche ne donne de valeur"
@@ -77,25 +86,6 @@ class Libelle:
 
 
 @dataclass(frozen=True)
-class _Candidat:
-    texte: str
-    valeur: str | None
-    mots: Sequence[Mot]
-    score: float
-    rang: int
-    raison: str | None = None
-    libelle: Sequence[Mot] = ()
-    exact: bool = True
-    page: int = 0
-    note: float = 1.0
-    """Accord avec les repères réglés, de 0 à 1."""
-    eloignement: float = 0.0
-    """Jusqu'au repère le plus proche, en millimètres."""
-    recherche: int = 0
-    """0 pour les libellés du champ, puis le rang de la recherche."""
-
-
-@dataclass(frozen=True)
 class Reponse:
     """Une valeur possible, pour l'écran qui montre ce que chaque recherche trouve."""
 
@@ -117,7 +107,7 @@ class ExtracteurRegles:
         trouves, vus = _chercher(pages, attendu)
         return [self._conclure(c, trouves[c.cle], c.cle in vus) for c in attendu.champs]
 
-    def _conclure(self, champ: ChampAttendu, candidats: list[_Candidat], vu: bool) -> Champ:
+    def _conclure(self, champ: ChampAttendu, candidats: list[Candidat], vu: bool) -> Champ:
         raison: str | None
         if not candidats:
             if champ.manuscrit:
@@ -144,7 +134,7 @@ class ExtracteurRegles:
         score = meilleur.score
         raison = meilleur.raison
         if len({c.valeur for c in retenus if c.valeur is not None}) > 1:
-            score, raison = min(score, _DOUTE), PLUSIEURS
+            score, raison = min(score, DOUTE), PLUSIEURS
         return Champ(
             cle=champ.cle,
             texte_lu=meilleur.texte,
@@ -159,39 +149,74 @@ class ExtracteurRegles:
 
 def _chercher(
     pages: Sequence[Page], attendu: TypeAttendu, toutes: bool = False
-) -> tuple[dict[str, list[_Candidat]], set[str]]:
+) -> tuple[dict[str, list[Candidat]], set[str]]:
     """Candidats de chaque champ, et champs dont un libellé ou une réponse est imprimé.
 
     `toutes` : essaie toutes les recherches, même après une réponse sûre.
     """
     lues = [(page, lignes(page)) for page in pages]
+    juge = Juge(lues, attendu.champs)
     trouves, vus = _par_libelle(lues, attendu.champs, pages)
-    for champ in attendu.champs:
-        if champ.zone and not champ.manuscrit and champ.cle not in vus:
-            for page, contenu in _pages_utiles(lues, champ, pages):
-                trouves[champ.cle] += _lire_zone(page, contenu, champ)
-        if champ.reperes and trouves[champ.cle]:
+    reperes_lus: dict[str, tuple[int, Position]] = {}
+    etapes: dict[str, list[list[Candidat]]] = {}
+    ordre = reperes.dans_l_ordre(attendu.champs)
+    servent = {r.champ for c in attendu.champs for r in c.reperes if r.champ}
+    for champ in ordre:
+        ici = reperes.resoudre(champ, reperes_lus)
+        etapes[champ.cle] = _etapes(lues, ici, pages, trouves[champ.cle], vus, toutes)
+        if champ.cle in servent:
+            # Sa place sert tout de suite aux champs suivants.
+            juge.noter({champ.cle: etapes[champ.cle]})
+            retenus = _retenir(etapes[champ.cle], champ, False)
+            if _avec_valeur(retenus) and (lu := _meilleur(retenus, champ)[1]).mots:
+                reperes_lus[champ.cle] = lu.page, reperes.boite(lu.mots)
+    juge.noter({c: e for c, e in etapes.items() if c not in servent})
+    return {c.cle: _retenir(etapes[c.cle], c, toutes) for c in attendu.champs}, vus
+
+
+def _etapes(
+    lues: Lues,
+    champ: ChampAttendu,
+    pages: Sequence[Page],
+    par_libelle: list[Candidat],
+    vus: set[str],
+    toutes: bool,
+) -> list[list[Candidat]]:
+    """Ce que donnent les libellés et la zone, puis chaque recherche."""
+    if champ.zone and not champ.manuscrit and champ.cle not in vus:
+        for page, contenu in _pages_utiles(lues, champ, pages):
+            par_libelle += _lire_zone(page, contenu, champ)
+    if champ.reperes and par_libelle:
+        vus.add(champ.cle)
+    etapes = [_selon_les_reperes(par_libelle, champ, pages)]
+    # Un script peut encore écarter une réponse sûre : toutes les recherches sont alors utiles.
+    toutes = toutes or bool(champ.script)
+    for rang, voulue in enumerate(champ.recherches, 1):
+        if champ.manuscrit or (not toutes and _reponse_sure(_retenir(etapes, champ, False), champ)):
+            break
+        nouveaux = _par_recherche(lues, champ, voulue, pages)
+        if nouveaux:
             vus.add(champ.cle)
-            trouves[champ.cle] = _selon_les_reperes(trouves[champ.cle], champ, pages)
-        for rang, voulue in enumerate(champ.recherches, 1):
-            if champ.manuscrit or (not toutes and _reponse_sure(trouves[champ.cle], champ)):
-                break
-            nouveaux = _par_recherche(lues, champ, voulue, pages)
-            if nouveaux:
-                vus.add(champ.cle)
-            nouveaux = _selon_les_reperes(nouveaux, champ, pages)
-            # Une réponse douteuse reste, tant qu'une autre recherche ne fait pas mieux.
-            if toutes or _reponse_sure(nouveaux, champ) or not _avec_valeur(trouves[champ.cle]):
-                gardes = trouves[champ.cle] if toutes else []
-                trouves[champ.cle] = [*gardes, *(replace(c, recherche=rang) for c in nouveaux)]
-    return trouves, vus
+        nouveaux = _selon_les_reperes(nouveaux, champ, pages)
+        etapes.append([replace(c, recherche=rang) for c in nouveaux])
+    return etapes
 
 
-_Lues = Sequence[tuple[Page, Sequence[Ligne]]]
+def _retenir(etapes: Sequence[list[Candidat]], champ: ChampAttendu, toutes: bool) -> list[Candidat]:
+    if toutes:
+        return [c for etape in etapes for c in etape]
+    gardes = etapes[0]
+    for nouveaux in etapes[1:]:
+        if _reponse_sure(gardes, champ):
+            break
+        # Une réponse douteuse reste, tant qu'une autre recherche ne fait pas mieux.
+        if _reponse_sure(nouveaux, champ) or not _avec_valeur(gardes):
+            gardes = nouveaux
+    return gardes
 
 
 def _pages_utiles(
-    lues: _Lues, champ: ChampAttendu, pages: Sequence[Page]
+    lues: Lues, champ: ChampAttendu, pages: Sequence[Page]
 ) -> Iterator[tuple[Page, Sequence[Ligne]]]:
     permises = {p.numero for p in pages_du_champ(pages, champ)}
     for page, contenu in lues:
@@ -200,17 +225,19 @@ def _pages_utiles(
 
 
 def _par_libelle(
-    lues: _Lues, champs: Sequence[ChampAttendu], pages: Sequence[Page]
-) -> tuple[dict[str, list[_Candidat]], set[str]]:
+    lues: Lues, champs: Sequence[ChampAttendu], pages: Sequence[Page]
+) -> tuple[dict[str, list[Candidat]], set[str]]:
     demandes = {c.cle: c for c in champs}
     permises = {c.cle: {p.numero for p, _ in _pages_utiles(lues, c, pages)} for c in champs}
-    trouves: dict[str, list[_Candidat]] = {c.cle: [] for c in champs}
+    trouves: dict[str, list[Candidat]] = {c.cle: [] for c in champs}
     vus: set[str] = set()
     for page, contenu in lues:
         libelles = list(chercher_libelles(contenu, champs))
         for libelle in libelles:
             champ = demandes[libelle.champ]
             if page.numero not in permises[champ.cle] or _faux_nom(champ, contenu, libelle):
+                continue
+            if exclue(contenu[libelle.ligne].mots(libelle.debut, libelle.fin), champ):
                 continue
             vus.add(champ.cle)
             if champ.manuscrit:
@@ -227,23 +254,54 @@ def _par_libelle(
 
 
 def _par_recherche(
-    lues: _Lues, champ: ChampAttendu, voulue: Recherche, pages: Sequence[Page]
-) -> list[_Candidat]:
+    lues: Lues, champ: ChampAttendu, voulue: Recherche, pages: Sequence[Page]
+) -> list[Candidat]:
     if isinstance(voulue, ParLibelle):
         seul = champ.model_copy(update={"libelles": voulue.libelles, "cote": voulue.cote})
         return _par_libelle(lues, [seul], pages)[0][champ.cle]
     trouves = []
     for page, contenu in _pages_utiles(lues, champ, pages):
         zone = reperes.zone_sur(page, champ)
+        for ligne, debut, fin, langue in _reponses(page, contenu, voulue):
+            if not dans_la_zone(ligne.mots(debut, fin), zone):
+                continue
+            if isinstance(voulue, ParParagraphe) and champ.genre is not GenreChamp.TEXTE:
+                place = _reperer(ligne, debut, fin, champ)
+            else:
+                place = _sans_la_monnaie(ligne, debut, fin, champ)
+            if place is None:
+                continue
+            lu = _candidat(ligne, place, champ, langue or page.langue, _PAR_RECHERCHE, 0)
+            if lu.valeur is not None:
+                trouves.append(replace(lu, page=page.numero))
+    return trouves
+
+
+def _reponses(
+    page: Page, contenu: Sequence[Ligne], voulue: Recherche
+) -> Iterator[tuple[Ligne, int, int, str | None]]:
+    if isinstance(voulue, ParParagraphe):
+        for mots in blocs.chercher(page, voulue):
+            ligne = assembler(page.numero, mots, 0.0)
+            yield ligne, 0, len(ligne.texte), None
+    elif isinstance(voulue, ParCodeBarres):
+        for code in page.codes:
+            genre = "matrice" if code.matrice else "lineaire"
+            sens = "vertical" if code.vertical else "horizontal"
+            if voulue.genre not in ("tous", genre) or voulue.sens not in ("tous", sens):
+                continue
+            if voulue.motif and not respecte(voulue.motif, code.texte):
+                continue
+            mot = Mot(id=code.id, texte=code.texte, position=code.position, score=None)
+            ligne = assembler(page.numero, [mot], 0.0)
+            yield ligne, 0, len(ligne.texte), None
+    elif isinstance(voulue, ParGroupe):
+        for t in groupes.chercher(page, contenu, voulue, _MOTIF_MONTANT):
+            yield t.ligne, t.debut, t.fin, t.langue
+    else:
         for ligne in contenu:
             for debut, fin, langue in recherche.reperer(ligne, voulue, _MOTIF_MONTANT):
-                if not dans_la_zone(ligne.mots(debut, fin), zone):
-                    continue
-                place = _sans_la_monnaie(ligne, debut, fin, champ)
-                lu = _candidat(ligne, place, champ, langue or page.langue, _PAR_RECHERCHE, 0)
-                if lu.valeur is not None:
-                    trouves.append(replace(lu, page=page.numero))
-    return trouves
+                yield ligne, debut, fin, langue
 
 
 def _sans_la_monnaie(ligne: Ligne, debut: int, fin: int, champ: ChampAttendu) -> tuple[int, int]:
@@ -256,10 +314,11 @@ def _sans_la_monnaie(ligne: Ligne, debut: int, fin: int, champ: ChampAttendu) ->
 
 
 def _selon_les_reperes(
-    candidats: Iterable[_Candidat], champ: ChampAttendu, pages: Sequence[Page]
-) -> list[_Candidat]:
+    candidats: Iterable[Candidat], champ: ChampAttendu, pages: Sequence[Page]
+) -> list[Candidat]:
+    candidats = [c for c in candidats if not exclue(c.mots, champ)]
     if not champ.reperes:
-        return list(candidats)
+        return candidats
     par_numero = {p.numero: p for p in pages}
     gardes = []
     for c in candidats:
@@ -269,7 +328,7 @@ def _selon_les_reperes(
             attendu = any(r.presence != "interdit" for r in champ.reperes)
             if attendu and not c.libelle and not reperes.un_repere_present(page, champ):
                 # Sans libellé ni repère, rien ne situe la valeur.
-                raison, note = raison or reperes.REPERE_ABSENT, note * _DOUTE
+                raison, note = raison or reperes.REPERE_ABSENT, note * DOUTE
             loin = reperes.eloignement(page, c.mots, champ)
             gardes.append(
                 replace(c, note=note, score=c.score * note, raison=raison, eloignement=loin)
@@ -277,11 +336,11 @@ def _selon_les_reperes(
     return gardes
 
 
-def _avec_valeur(candidats: Sequence[_Candidat]) -> bool:
+def _avec_valeur(candidats: Sequence[Candidat]) -> bool:
     return any(c.valeur is not None for c in candidats)
 
 
-def _reponse_sure(candidats: Sequence[_Candidat], champ: ChampAttendu) -> bool:
+def _reponse_sure(candidats: Sequence[Candidat], champ: ChampAttendu) -> bool:
     if not _avec_valeur(candidats):
         return False
     retenus, meilleur = _meilleur(candidats, champ)
@@ -290,8 +349,8 @@ def _reponse_sure(candidats: Sequence[_Candidat], champ: ChampAttendu) -> bool:
 
 
 def _meilleur(
-    candidats: Sequence[_Candidat], champ: ChampAttendu
-) -> tuple[list[_Candidat], _Candidat]:
+    candidats: Sequence[Candidat], champ: ChampAttendu
+) -> tuple[list[Candidat], Candidat]:
     # « Ciment » ressemble à « Client » : un libellé exact passe avant un libellé mal lu.
     exacts = [c for c in candidats if c.exact and c.valeur is not None]
     candidats = exacts or candidats
@@ -302,7 +361,7 @@ def _meilleur(
     return retenus, max(retenus, key=lambda c: (c.valeur is not None, c.note, c.score))
 
 
-def _choisir(candidats: Sequence[_Candidat], champ: ChampAttendu) -> _Candidat | None:
+def _choisir(candidats: Sequence[Candidat], champ: ChampAttendu) -> Candidat | None:
     """La personne a dit laquelle garder. Les candidats sont dans l'ordre de lecture."""
     lus = [c for c in candidats if c.valeur is not None]
     if not lus:
@@ -374,7 +433,7 @@ def _lire_valeur(
     libelle: Libelle,
     libelles: Sequence[Libelle],
     champ: ChampAttendu,
-) -> _Candidat | None:
+) -> Candidat | None:
     facteur = 1.0 if libelle.exact else _LIBELLE_MAL_LU
     if champ.cote == "gauche":
         return _a_gauche(page, contenu, libelle, libelles, champ, _AILLEURS * facteur)
@@ -409,7 +468,7 @@ def _a_droite(
     libelles: Sequence[Libelle],
     champ: ChampAttendu,
     score: float,
-) -> _Candidat | None:
+) -> Candidat | None:
     ligne = contenu[libelle.ligne]
     suivants = [x.debut for x in libelles if x.ligne == libelle.ligne and x.debut >= libelle.fin]
     fin = min(suivants, default=len(ligne.texte))
@@ -423,7 +482,7 @@ def _a_gauche(
     libelles: Sequence[Libelle],
     champ: ChampAttendu,
     score: float,
-) -> _Candidat | None:
+) -> Candidat | None:
     """La valeur la plus proche du libellé, dans la colonne qui le précède."""
     ligne = contenu[libelle.ligne]
     precedents = [x.fin for x in libelles if x.ligne == libelle.ligne and x.fin <= libelle.debut]
@@ -439,7 +498,7 @@ def _a_gauche(
     return _candidat(ligne, derniere, champ, page.langue, score, libelle.rang)
 
 
-def _lire_zone(page: Page, contenu: Sequence[Ligne], champ: ChampAttendu) -> list[_Candidat]:
+def _lire_zone(page: Page, contenu: Sequence[Ligne], champ: ChampAttendu) -> list[Candidat]:
     """Sans libellé trouvé, la zone seule donne la valeur. Un libellé manquant laisse un doute."""
     zone = reperes.zone_sur(page, champ)
     assert zone is not None
@@ -460,7 +519,7 @@ def _lire_zone(page: Page, contenu: Sequence[Ligne], champ: ChampAttendu) -> lis
         while debut < fin and (place := _reperer(ligne, debut, fin, champ)):
             lu = _candidat(ligne, place, champ, page.langue, _DANS_LA_ZONE, 0)
             if doute:
-                lu = replace(lu, score=min(lu.score, _DOUTE), raison=lu.raison or doute)
+                lu = replace(lu, score=min(lu.score, DOUTE), raison=lu.raison or doute)
             trouves.append(replace(lu, page=page.numero))
             debut = max(place[1], debut + 1)
     return trouves
@@ -516,7 +575,7 @@ def _valeur(
     langue: str | None,
     regle: float,
     rang: int,
-) -> _Candidat | None:
+) -> Candidat | None:
     depart, taux = debut, False
     if champ.genre is GenreChamp.MONTANT:
         debut, taux = _passer_le_taux(ligne, debut, fin)
@@ -644,7 +703,7 @@ def _candidat(
     langue: str | None,
     regle: float,
     rang: int,
-) -> _Candidat:
+) -> Candidat:
     texte = ligne.texte[place[0] : place[1]]
     mots = ligne.mots(*place)
     score = min([regle, *(m.score for m in mots if m.score is not None)])
@@ -652,8 +711,8 @@ def _candidat(
     if champ.genre is GenreChamp.MONTANT and _ESPACE_PERDUE.search(texte):
         raison = raison or ESPACE_PERDUE
     if valeur is None:
-        return _Candidat(texte, None, mots, 0, rang, raison)
-    return _Candidat(texte, valeur, mots, min(score, _DOUTE) if raison else score, rang, raison)
+        return Candidat(texte, None, mots, 0, rang, raison)
+    return Candidat(texte, valeur, mots, min(score, DOUTE) if raison else score, rang, raison)
 
 
 def est_monnaie(texte: str) -> bool:

@@ -4,8 +4,9 @@ Pour la suite complète des moteurs, voir `chaine`.
 """
 
 from collections.abc import Sequence
+from dataclasses import replace
 
-from kalan.classement import Classeur
+from kalan.classement import Classeur, variantes
 from kalan.classement.regles import ClasseurRegles
 from kalan.controle.regles import Contexte, controler
 from kalan.extraction import Extracteur
@@ -28,6 +29,13 @@ def analyser(
     else:
         reconnu = (classeur or ClasseurRegles()).classer(document.pages, types)
     attendu = trouver(types, reconnu.valeur)
+    if attendu and attendu.variantes:
+        variante, doute = variantes.choisir(document.pages, attendu)
+        attendu = variantes.appliquer(attendu, variante)
+        reconnu = reconnu.model_copy(update={"variante": variante.code if variante else None})
+        if doute:
+            alertes = [*document.avertissements, doute]
+            document = document.model_copy(update={"avertissements": alertes})
     if attendu is None:
         return document.model_copy(update={"type": reconnu, "champs": [], "controles": []})
     champs = (extracteur or ExtracteurRegles()).extraire(document.pages, attendu)
@@ -38,6 +46,7 @@ def analyser(
 def appliquer_controles(
     document: Document, attendu: TypeAttendu, contexte: Contexte | None = None
 ) -> Document:
+    contexte = replace(contexte or Contexte(), tableaux=lignes_des_tableaux(document))
     bilan = controler(attendu, {c.cle: c.valeur or "" for c in document.champs}, contexte)
     return document.model_copy(
         update={
@@ -47,8 +56,29 @@ def appliquer_controles(
     )
 
 
+def lignes_des_tableaux(document: Document) -> dict[str, list[dict[str, str]]]:
+    """Valeurs des tableaux réglés, ligne par ligne."""
+    return {
+        t.cle: [
+            {c.cle: x.valeur or "" for c, x in zip(t.colonnes, ligne, strict=True) if c.cle}
+            for ligne in t.lignes
+        ]
+        for t in document.tableaux
+        if t.cle
+    }
+
+
 def trouver(types: Sequence[TypeAttendu], code: str | None) -> TypeAttendu | None:
     return next((t for t in types if t.code == code), None)
+
+
+def retenu(types: Sequence[TypeAttendu], document: Document) -> TypeAttendu | None:
+    """Le type du document, avec les réglages de sa variante."""
+    if document.type is None or (attendu := trouver(types, document.type.valeur)) is None:
+        return None
+    code = document.type.variante
+    variante = next((v for v in attendu.variantes if v.code == code), None)
+    return variantes.appliquer(attendu, variante)
 
 
 def _modifier(champ: Champ, modifies: dict[str, str]) -> Champ:
