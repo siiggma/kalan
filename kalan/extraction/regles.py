@@ -4,9 +4,10 @@ Les scores sont des ordres de grandeur choisis à la main. Ils seront ajustés a
 """
 
 import re
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence, Set
 from dataclasses import dataclass, replace
 from decimal import Decimal
+from itertools import pairwise, product
 
 import regex
 
@@ -17,7 +18,7 @@ from kalan.extraction.juge import Juge
 from kalan.extraction.zone import dans_la_zone, dedans, exclue, pages_du_champ, restreindre
 from kalan.manuscrit import A_LIRE
 from kalan.modeles import Champ, Mot, Page, Position
-from kalan.texte import Ligne, assembler, lignes, occurrences, simplifier
+from kalan.texte import Ligne, assembler, lignes, occurrences, ressemble, simplifier
 from kalan.types import (
     ChampAttendu,
     ParCodeBarres,
@@ -42,6 +43,8 @@ SANS_REPONSE = "Aucune recherche ne donne de valeur"
 PLUSIEURS = "Plusieurs valeurs possibles dans le document"
 SANS_LIBELLE = "Libellé introuvable : valeur lue dans la zone, à confirmer"
 _LIGNES_VOISINES = 2
+_INTERLIGNE = 1.2
+"""En hauteurs de mot, entre les deux lignes d'un même libellé."""
 
 MOTIFS = {
     GenreChamp.NUMERO: r"[^\W_](?:[\w/.\-]*[^\W_])?",
@@ -54,6 +57,7 @@ MOTIFS = {
     GenreChamp.OUI_NON: r"(?<!\w)(?:oui|non|yes|no)(?!\w)",
 }
 _MOTIF_MONTANT = MOTIFS[GenreChamp.MONTANT]
+_MOT = re.compile(r"[^\W_]+")
 _MONNAIE = re.compile(r"[€$£]|(?<![^\W\d_])(?:F ?CFA|XOF|XAF|EUR|USD)(?!\w)", re.I)
 # « N°12 », et « Pièce:A12 » quand le libellé est collé au numéro.
 _PREFIXE = re.compile(r"^(?:[^\W\d_]+\s*:\s*)?(?:n[°ºo]\s*)*(?=\w*\d)", re.I)
@@ -83,6 +87,16 @@ class Libelle:
     champ: str
     rang: int
     exact: bool
+    haut: tuple[int, int, int] | None = None
+    """Ligne, début et fin de la première moitié d'un libellé imprimé sur deux lignes."""
+
+    @property
+    def places(self) -> list[tuple[int, int, int]]:
+        ici = (self.ligne, self.debut, self.fin)
+        return [self.haut, ici] if self.haut else [ici]
+
+    def mots(self, contenu: Sequence[Ligne]) -> list[Mot]:
+        return [m for ligne, debut, fin in self.places for m in contenu[ligne].mots(debut, fin)]
 
 
 @dataclass(frozen=True)
@@ -237,7 +251,7 @@ def _par_libelle(
             champ = demandes[libelle.champ]
             if page.numero not in permises[champ.cle] or _faux_nom(champ, contenu, libelle):
                 continue
-            if exclue(contenu[libelle.ligne].mots(libelle.debut, libelle.fin), champ):
+            if exclue(libelle.mots(contenu), champ):
                 continue
             vus.add(champ.cle)
             if champ.manuscrit:
@@ -246,7 +260,7 @@ def _par_libelle(
                 update = {"zone": reperes.zone_sur(page, champ), "ancre": None}
                 champ = champ.model_copy(update=update)
             if candidat := _lire_valeur(page, contenu, libelle, libelles, champ):
-                mots = contenu[libelle.ligne].mots(libelle.debut, libelle.fin)
+                mots = libelle.mots(contenu)
                 trouves[champ.cle].append(
                     replace(candidat, libelle=mots, exact=libelle.exact, page=page.numero)
                 )
@@ -410,21 +424,84 @@ def chercher_libelles(
     contenu: Sequence[Ligne], champs: Sequence[ChampAttendu]
 ) -> Iterator[Libelle]:
     """Le libellé le plus long gagne : « Date » ne prend pas la place de « Date d'échéance »."""
-    for numero, ligne in enumerate(contenu):
-        possibles = [
-            Libelle(numero, debut, fin, champ.cle, rang, exact)
-            for champ in champs
-            for rang, libelle in enumerate(champ.libelles)
-            for debut, fin, exact in occurrences(
-                ligne.simple, simplifier(libelle), champ.exactitude
+    possibles = [
+        Libelle(numero, debut, fin, champ.cle, rang, exact)
+        for numero, ligne in enumerate(contenu)
+        for champ in champs
+        for rang, libelle in enumerate(champ.libelles)
+        for debut, fin, exact in occurrences(ligne.simple, simplifier(libelle), champ.exactitude)
+    ]
+    possibles += _sur_deux_lignes(contenu, champs, {(x.champ, x.rang) for x in possibles})
+    possibles.sort(key=lambda x: (sum(a - b for _, a, b in x.places), not x.exact, x.rang))
+    pris: list[Libelle] = []
+    occupes: dict[int, list[tuple[int, int]]] = {}
+    for possible in possibles:
+        libre = all(
+            fin <= a or debut >= b
+            for ligne, debut, fin in possible.places
+            for a, b in occupes.get(ligne, ())
+        )
+        if libre:
+            pris.append(possible)
+            for ligne, debut, fin in possible.places:
+                occupes.setdefault(ligne, []).append((debut, fin))
+    yield from sorted(pris, key=lambda x: (x.ligne, x.debut))
+
+
+def _sur_deux_lignes(
+    contenu: Sequence[Ligne], champs: Sequence[ChampAttendu], vus: Set[tuple[str, int]]
+) -> Iterator[Libelle]:
+    """« Date de », puis « facturation » juste en dessous, dans la même colonne.
+
+    Seulement pour un libellé qui n'est nulle part en entier sur la page.
+    """
+    voulus = [
+        (champ, rang, mots)
+        for champ in champs
+        for rang, libelle in enumerate(champ.libelles)
+        if champ.exactitude != "exacte"
+        and (champ.cle, rang) not in vus
+        and len(mots := re.findall(r"[^\W_]+", simplifier(libelle))) > 1
+    ]
+    if not voulus:
+        return
+    cases = [_cases(ligne) for ligne in contenu]
+    for haut, bas in pairwise(range(len(contenu))):
+        for a, b in product(cases[haut], cases[bas]):
+            if not _l_une_sous_l_autre(contenu[haut].mots(*a), contenu[bas].mots(*b)):
+                continue
+            dessus, dessous = (
+                [(m.start(), m.end()) for m in _MOT.finditer(contenu[i].simple, *case)]
+                for i, case in ((haut, a), (bas, b))
             )
-        ]
-        possibles.sort(key=lambda x: (x.debut - x.fin, not x.exact, x.rang))
-        pris: list[Libelle] = []
-        for possible in possibles:
-            if all(possible.fin <= p.debut or possible.debut >= p.fin for p in pris):
-                pris.append(possible)
-        yield from sorted(pris, key=lambda x: x.debut)
+            for champ, rang, mots in voulus:
+                n, reste = len(dessus), len(mots) - len(dessus)
+                if not 0 < n < len(mots) or reste > len(dessous):
+                    continue
+                lus = [contenu[haut].simple[x:y] for x, y in dessus]
+                lus += [contenu[bas].simple[x:y] for x, y in dessous[:reste]]
+                if all(ressemble(x, y, champ.exactitude) for x, y in zip(lus, mots, strict=True)):
+                    place = (haut, dessus[0][0], a[1])
+                    fin = dessous[reste - 1][1]
+                    yield Libelle(bas, dessous[0][0], fin, champ.cle, rang, lus == mots, place)
+
+
+def _cases(ligne: Ligne) -> list[tuple[int, int]]:
+    """Début et fin de chaque colonne de la ligne."""
+    cases, debut = [], 0
+    for morceau in ligne.texte.split("\t"):
+        if morceau.strip():
+            cases.append((debut, debut + len(morceau)))
+        debut += len(morceau) + 1
+    return cases
+
+
+def _l_une_sous_l_autre(dessus: Sequence[Mot], dessous: Sequence[Mot]) -> bool:
+    if not dessus or not dessous:
+        return False
+    a, b = reperes.boite(dessus), reperes.boite(dessous)
+    hauteur = max(a[3] - a[1], b[3] - b[1])
+    return b[1] - a[3] <= _INTERLIGNE * hauteur and a[0] < b[2] and b[0] < a[2]
 
 
 def _lire_valeur(
@@ -439,8 +516,16 @@ def _lire_valeur(
         return _a_gauche(page, contenu, libelle, libelles, champ, _AILLEURS * facteur)
     if champ.cote != "dessous" and champ.cote != "dessus":
         trouve = _a_droite(page, contenu, libelle, libelles, champ, _A_DROITE * facteur)
+        if trouve is None and libelle.haut:
+            # La valeur peut être en face de la première moitié du libellé.
+            ligne, debut, fin = libelle.haut
+            face = replace(libelle, ligne=ligne, debut=debut, fin=fin, haut=None)
+            trouve = _a_droite(page, contenu, face, libelles, champ, _A_DROITE * facteur)
         if trouve or champ.cote == "droite":
             return trouve
+    if champ.cote == "dessus" and libelle.haut:
+        ligne, debut, fin = libelle.haut
+        libelle = replace(libelle, ligne=ligne, debut=debut, fin=fin, haut=None)
     suite = contenu[libelle.ligne].simple[libelle.fin :].split("\t")[0]
     if _autre_date(champ, suite) or _dans_une_phrase(champ, contenu, libelle):
         return None
@@ -470,7 +555,12 @@ def _a_droite(
     score: float,
 ) -> Candidat | None:
     ligne = contenu[libelle.ligne]
-    suivants = [x.debut for x in libelles if x.ligne == libelle.ligne and x.debut >= libelle.fin]
+    suivants = [
+        debut
+        for x in libelles
+        for numero, debut, _ in x.places
+        if numero == libelle.ligne and debut >= libelle.fin
+    ]
     fin = min(suivants, default=len(ligne.texte))
     return _valeur(ligne, libelle.fin, fin, champ, page.langue, score, libelle.rang)
 
@@ -485,7 +575,12 @@ def _a_gauche(
 ) -> Candidat | None:
     """La valeur la plus proche du libellé, dans la colonne qui le précède."""
     ligne = contenu[libelle.ligne]
-    precedents = [x.fin for x in libelles if x.ligne == libelle.ligne and x.fin <= libelle.debut]
+    precedents = [
+        fin
+        for x in libelles
+        for numero, _, fin in x.places
+        if numero == libelle.ligne and fin <= libelle.debut
+    ]
     debut = max(precedents, default=0)
     fin = debut + len(ligne.texte[debut : libelle.debut].rstrip(" \t:=.–—-_*"))
     debut = max(debut, ligne.texte.rfind("\t", debut, fin) + 1)
@@ -546,7 +641,13 @@ def _ligne_voisine(
     avant = range(rang - 1, max(rang - 1 - _LIGNES_VOISINES, -1), -1)
     for numero in avant if dessus else apres:
         ligne = contenu[numero]
-        occupes = {m.id for x in libelles if x.ligne == numero for m in ligne.mots(x.debut, x.fin)}
+        occupes = {
+            m.id
+            for x in libelles
+            for ou, debut, fin in x.places
+            if ou == numero
+            for m in ligne.mots(debut, fin)
+        }
         groupes = _colonnes(ligne)
         for groupe in groupes:
             debut, fin = groupe[0].position[0], groupe[-1].position[2]

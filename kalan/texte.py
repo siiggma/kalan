@@ -80,6 +80,13 @@ def ressemble(a: str, b: str, exactitude: str = "normale") -> bool:
     return min(len(a), len(b)) >= longueur and SequenceMatcher(None, a, b).ratio() >= note
 
 
+_LIENS = {*"a au aux d de des du en et l la le les of the".split()}
+"""Mots qui changent d'un document à l'autre sans changer le sens d'un libellé."""
+_NUMERO = {"no", "nr", "num", "numero"}
+_COLLES = 6
+"""Signes. En dessous, deux mots collés peuvent donner un autre mot."""
+
+
 def occurrences(
     ligne: str, cherche: str, exactitude: str = "normale"
 ) -> Iterator[tuple[int, int, bool]]:
@@ -88,11 +95,63 @@ def occurrences(
     voulus = re.findall(r"[^\W_]+", cherche)
     if not voulus:
         return
+    trouve = False
     for i in range(len(mots) - len(voulus) + 1):
         places = mots[i : i + len(voulus)]
         lus = [ligne[a:b] for a, b in places]
         if all(ressemble(a, b, exactitude) for a, b in zip(lus, voulus, strict=True)):
+            trouve = True
             yield places[0][0], places[-1][1], lus == voulus
+    if not trouve and exactitude != "exacte":
+        yield from _presque(ligne, mots, voulus, exactitude)
+
+
+def _presque(
+    ligne: str, mots: Sequence[tuple[int, int]], voulus: Sequence[str], exactitude: str
+) -> Iterator[tuple[int, int, bool]]:
+    """Le même libellé avec des mots collés ou coupés, ou un petit mot en plus ou en moins."""
+    colle, utiles = "".join(voulus), _utiles(voulus)
+    lus = [ligne[a:b] for a, b in mots]
+    fin = 0
+    for i in range(len(mots)):
+        if i < fin:
+            continue
+        for n in range(min(len(voulus) + 2, len(mots) - i), 0, -1):
+            ici = lus[i : i + n]
+            if "\t" in ligne[mots[i][0] : mots[i + n - 1][1]]:
+                # Deux colonnes ne font pas un seul libellé.
+                continue
+            if len(colle) >= _COLLES and "".join(ici) == colle:
+                exact = True
+            elif (memes := _memes_mots(ici, utiles, exactitude)) is not None:
+                exact = memes
+            else:
+                continue
+            yield mots[i][0], mots[i + n - 1][1], exact
+            fin = i + n
+            break
+
+
+def _utiles(mots: Sequence[str]) -> list[str]:
+    return ["n" if m in _NUMERO else m for m in mots if m not in _LIENS]
+
+
+def _memes_mots(lus: Sequence[str], voulus: Sequence[str], exactitude: str) -> bool | None:
+    """Vrai si tout est bien lu, faux si un mot est mal lu ou manque, vide si c'est autre chose."""
+    if len(voulus) < 2 or lus[0] in _LIENS or lus[-1] in _LIENS:
+        return None
+    ici = _utiles(lus)
+    if len(ici) == len(voulus):
+        if all(ressemble(a, b, exactitude) for a, b in zip(ici, voulus, strict=True)):
+            return ici == list(voulus)
+        return None
+    court, long = sorted((ici, list(voulus)), key=len)
+    if exactitude != "large" or len(long) - len(court) != 1 or len(long) < 3:
+        return None
+    # Un mot de trop ou de moins, jamais au début : il porte le sens du libellé.
+    if any(court == long[:i] + long[i + 1 :] for i in range(1, len(long))):
+        return False
+    return None
 
 
 def contient(ligne: str, cherche: str) -> bool:
