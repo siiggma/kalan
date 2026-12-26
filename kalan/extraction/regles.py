@@ -206,8 +206,10 @@ def _etapes(
 ) -> list[list[Candidat]]:
     """Ce que donnent les libellés et la zone, puis chaque recherche."""
     if champ.zone and not champ.manuscrit and champ.cle not in vus:
-        for page, contenu in _pages_utiles(lues, champ, pages):
-            par_libelle += _lire_zone(page, contenu, champ)
+        zones = [c for p, x in _pages_utiles(lues, champ, pages) for c in _lire_zone(p, x, champ)]
+        # La page où le repère est imprimé passe avant celles où le cadre est lu au hasard.
+        guides = [c for c in zones if c.raison != reperes.ANCRE_ABSENTE]
+        par_libelle += guides or zones
     if champ.reperes and par_libelle:
         vus.add(champ.cle)
     if champ.sur_image:

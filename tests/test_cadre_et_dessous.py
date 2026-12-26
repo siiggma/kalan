@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 import pytest
 
-from kalan.extraction.regles import DEPASSE, ExtracteurRegles
+from kalan.extraction.regles import DEPASSE, PLUSIEURS, ExtracteurRegles
 from kalan.extraction.reperes import ANCRE_ABSENTE, ANCRE_DE_SECOURS
 from kalan.modeles import Champ, Mot, Page
 from kalan.types import ChampAttendu, TypeAttendu
@@ -24,10 +24,10 @@ def page(*textes: tuple[float, float, str]) -> Page:
     return Page(numero=1, largeur=LARGEUR, hauteur=HAUTEUR, source="texte", mots=mots)
 
 
-def lire(ici: Page, **reglages: object) -> Champ:
+def lire(*pages: Page, **reglages: object) -> Champ:
     champ = ChampAttendu.model_validate({"cle": "essai", "nom": "Essai", **reglages})
     attendu = TypeAttendu(code="essai", nom="Essai", champs=[champ])
-    return ExtracteurRegles().extraire([ici], attendu)[0]
+    return ExtracteurRegles().extraire(pages, attendu)[0]
 
 
 @pytest.mark.parametrize(
@@ -101,6 +101,16 @@ def test_deux_reperes_de_secours_d_accord_suffisent() -> None:
 def test_sans_aucun_repere_le_cadre_reste_a_sa_place() -> None:
     lu = lire(page((50, 40, "Alpha Essai")), **cadre("Adresse"))
     assert (lu.valeur, lu.raison) == ("Alpha Essai", ANCRE_ABSENTE)
+
+
+def test_la_page_du_repere_passe_avant_les_autres() -> None:
+    premiere = page((50, 40, "Alpha Essai"), (300, 40, "FACTURE"))
+    seconde = page((50, 40, "Suite du document")).model_copy(update={"numero": 2})
+    lu = lire(premiere, seconde, **cadre())
+    assert (lu.valeur, lu.raison) == ("Alpha Essai", None)
+    sans = {**cadre(), "ancre": None}
+    assert lire(premiere, seconde, **sans).raison == PLUSIEURS
+    assert lire(premiere, seconde, **sans, page="premiere").raison is None
 
 
 def test_un_cadre_vide_ne_donne_rien() -> None:
