@@ -39,6 +39,10 @@ class Ligne:
 
 
 def lignes(page: Page) -> list[Ligne]:
+    return list(page.garder("lignes", lambda: _lignes(page)))
+
+
+def _lignes(page: Page) -> list[Ligne]:
     groupes: list[list[Mot]] = []
     for mot in page.mots:
         if groupes and meme_ligne(groupes[-1][-1], mot):

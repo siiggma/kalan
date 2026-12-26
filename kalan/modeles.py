@@ -1,8 +1,9 @@
 """Objets de résultat. Tout changement de forme augmente VERSION_FORMAT."""
 
-from typing import Annotated, Literal
+from collections.abc import Callable
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
 from kalan.erreurs import CodeErreur
 
@@ -48,6 +49,34 @@ class Trait(_Objet):
     position: Position
 
 
+class _Calculs:
+    """Garde ce qui a déjà été calculé sur les mots d'une page, tant qu'ils ne changent pas."""
+
+    def __init__(self) -> None:
+        self._mots: tuple[Mot, ...] = ()
+        self._faits: dict[Any, Any] = {}
+
+    def __eq__(self, autre: object) -> bool:
+        # Deux pages égales restent égales, même si l'une a déjà servi.
+        return isinstance(autre, _Calculs)
+
+    __hash__ = None  # type: ignore[assignment]
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        return _Calculs, ()
+
+    def lire[T](self, mots: list[Mot], cle: object, calcul: Callable[[], T]) -> T:
+        if len(mots) != len(self._mots) or any(
+            a is not b for a, b in zip(mots, self._mots, strict=True)
+        ):
+            self._mots, self._faits = tuple(mots), {}
+        faits = self._faits
+        if cle not in faits:
+            faits[cle] = calcul()
+        trouve: T = faits[cle]
+        return trouve
+
+
 class Page(_Objet):
     numero: int
     largeur: float
@@ -62,6 +91,11 @@ class Page(_Objet):
     mots: list[Mot] = []
     codes: list[CodeBarres] = []
     traits: list[Trait] = []
+    _calculs: _Calculs = PrivateAttr(default_factory=_Calculs)
+
+    def garder[T](self, cle: object, calcul: Callable[[], T]) -> T:
+        """Le résultat de ce calcul, refait seulement si les mots ont changé."""
+        return self._calculs.lire(self.mots, cle, calcul)
 
 
 class Colonne(_Objet):

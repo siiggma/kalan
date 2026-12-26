@@ -73,7 +73,8 @@ def proposer(
             *((x, _GAUCHE) for x in a_droite if genre is not GenreChamp.TEXTE),
         ]
         libelle, cote = next(
-            (x for x in possibles if _retrouve(pages, genre, *x, valeur, mots)), (None, _COTE)
+            (x for x in possibles if _retrouve(pages, genre, *x, (valeur, raison), mots)),
+            (None, _COTE),
         )
     return Proposition(
         texte=texte,
@@ -144,13 +145,17 @@ def _retrouve(
     genre: GenreChamp,
     libelle: str,
     cote: Cote,
-    valeur: str,
+    voulue: tuple[str, str | None],
     mots: Collection[str],
 ) -> bool:
-    """Le même montant peut être écrit ailleurs : les mots trouvés doivent être ceux choisis."""
+    """Le même montant peut être écrit ailleurs : les mots trouvés doivent être ceux choisis.
+
+    Une date ambiguë le reste avec tous les libellés : ce doute ne dit rien du libellé.
+    """
+    valeur, doute = voulue
     attendu = TypeAttendu(code="essai", nom="Essai", champs=[_champ(genre, [libelle], cote)])
     lu = ExtracteurRegles().extraire(pages, attendu)[0]
-    return lu.valeur == valeur and lu.raison is None and bool(set(lu.mots) & set(mots))
+    return lu.valeur == valeur and lu.raison in (None, doute) and bool(set(lu.mots) & set(mots))
 
 
 def _libelles(page: Page, choisis: Sequence[Mot]) -> Iterator[str]:

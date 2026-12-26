@@ -110,6 +110,23 @@ class Feuille:
         return self._porteurs[place.mots[0]]
 
     @cached_property
+    def ordre_de_lecture(self) -> list[int]:
+        """Rangs des morceaux : page après page, ligne après ligne, de gauche à droite."""
+        restants = sorted(
+            range(len(self.morceaux)), key=lambda i: (self.morceaux[i].page, self.morceaux[i].y)
+        )
+        lignes: list[list[int]] = []
+        for rang in restants:
+            m = self.morceaux[rang]
+            if lignes:
+                debut = self.morceaux[lignes[-1][0]]
+                if m.page == debut.page and m.y - debut.y < 0.5 * debut.hauteur:
+                    lignes[-1].append(rang)
+                    continue
+            lignes.append([rang])
+        return [i for ligne in lignes for i in sorted(ligne, key=lambda i: self.morceaux[i].x0)]
+
+    @cached_property
     def reperes(self) -> dict[str, list[Place]]:
         """Textes imprimés, surtout en lettres : les autres changent d'un document à l'autre."""
         trouves: dict[str, list[Place]] = defaultdict(list)

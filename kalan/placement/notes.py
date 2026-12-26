@@ -11,9 +11,10 @@ from functools import cached_property
 
 from kalan.extraction.conversion import convertir
 from kalan.extraction.regles import isoler
-from kalan.placement import affectation, graphe, student
+from kalan.placement import affectation, alignement, contexte, graphe, relations, student
 from kalan.placement.feuille import SORTES, Feuille, Place, Possible, possibles
 from kalan.placement.graphe import Graphe
+from kalan.placement.signes import Chaine
 from kalan.placement.student import Montre, Repere
 from kalan.texte import ressemblance
 from kalan.types import Calcul, ChampAttendu, TypeAttendu
@@ -23,6 +24,7 @@ NOMS = (
     "student", "libelle", "a_un_libelle", "graphe", "graphe_relatif", "ecart", "rang",
     "rang_graphe", "calcul", "hongrois", "forme", "reperes", "exemples", "page",
     "calcul_trouve", "date", "montant", "code", "texte",
+    "alignement", "signes", "contexte", "contexte_relatif", "relations",
 )  # fmt: skip
 _ABSENT = -12.0
 _SEUIL = -8.0
@@ -229,6 +231,56 @@ class Atelier:
         ]
         return sorted(notes, key=lambda x: -x[1])[:_ESSAYEES]
 
+    # Les techniques ajoutées en second
+
+    @cached_property
+    def _rangs(self) -> dict[int, int]:
+        return {morceau: rang for rang, morceau in enumerate(self.feuille.ordre_de_lecture)}
+
+    @cached_property
+    def _attendus(self) -> list[alignement._Tableau]:
+        return [alignement.positions(e.feuille, self.feuille) for e in self.exemples]
+
+    def _aligner(self, cle: str, places: Sequence[Place]) -> list[float]:
+        """0 si la place est là où l'alignement l'attend, puis de moins en moins."""
+        attendus = [
+            self._attendus[rang][e.feuille.porteur(e.places[cle])]
+            for rang, e in enumerate(self.exemples)
+            if cle in e.places
+        ]
+        connus = [float(a) for a in attendus if not math.isnan(a)]
+        if not connus:
+            return [_ABSENT] * len(places)
+        ici = [self._rangs[self.feuille.porteur(p)] for p in places]
+        return [-sum(math.log1p(abs(r - a)) for a in connus) / len(connus) for r in ici]
+
+    def _entourer(self, champ: _Champ, places: Sequence[Place]) -> list[float]:
+        vus = [contexte.entourer(self.feuille, p) for p in places]
+        return contexte.comparer(
+            vus, [contexte.entourer(m.feuille, m.place) for m in champ.montres]
+        )
+
+    @cached_property
+    def _relations(self) -> dict[tuple[str, Mots], float]:
+        choix = {
+            cle: [(p.place, champ.total[p.place.mots]) for p in self._retenues(champ)]
+            for cle, champ in self.champs.items()
+        }
+        avis = relations.accorder(choix, [e.places for e in self.exemples])
+        return {
+            (cle, place.mots): note
+            for cle, notes in avis.items()
+            for (place, _), note in zip(choix[cle], notes, strict=True)
+        }
+
+    def _retenues(self, champ: _Champ) -> list[Possible]:
+        """Les meilleures places, d'après les repères ou d'après le graphe."""
+        par_graphe = sorted(champ.ordre, key=lambda p: -champ.graphe[p.place.mots])
+        gardees = {p.place.mots for p in par_graphe[:_ESSAYEES_GRAPHE]}
+        return [
+            p for rang, p in enumerate(champ.ordre) if rang < _ESSAYEES or p.place.mots in gardees
+        ]
+
     def notees(self) -> dict[str, list[Notee]]:
         return {cle: self._noter(champ) for cle, champ in self.champs.items()}
 
@@ -244,11 +296,17 @@ class Atelier:
         )
         calcule, affectee = self.calcules.get(cle), self.affectees.get(cle)
         sorte = SORTES[demande.genre]
+        retenues = self._retenues(champ)
+        places = [p.place for p in retenues]
+        alignees = self._aligner(cle, places)
+        contextes = self._entourer(champ, places)
+        proche = max(contextes)
+        chaine = Chaine(m.place.texte for m in champ.montres)
+        ordre = {p.place.mots: rang for rang, p in enumerate(champ.ordre)}
         notees = []
-        for rang, p in enumerate(champ.ordre):
+        for p, alignee, autour in zip(retenues, alignees, contextes, strict=True):
             mots = p.place.mots
-            if rang >= _ESSAYEES and rangs[mots] >= _ESSAYEES_GRAPHE:
-                continue
+            rang = ordre[mots]
             note = champ.graphe[mots]
             notes = (
                 champ.student.get(mots, _ABSENT),
@@ -267,6 +325,11 @@ class Atelier:
                 p.place.page - (len(self.feuille.pages) - 1),
                 bool(self.calcules),
                 *(sorte == x for x in ("date", "montant", "code", "texte")),
+                alignee,
+                chaine.noter(p.place.texte),
+                autour,
+                autour - proche,
+                self._relations[cle, mots],
             )
             notees.append(Notee(p.place, tuple(float(x) for x in notes)))
         return notees

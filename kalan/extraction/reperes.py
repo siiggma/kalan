@@ -33,6 +33,11 @@ def boite(mots: Sequence[Mot]) -> Position:
 
 def trouver(page: Page, texte: str, exactitude: Exactitude = "normale") -> list[list[Mot]]:
     """Mots de ce texte, partout où il est imprimé. Un texte exact passe avant un texte mal lu."""
+    # Un même repère est demandé pour chaque réponse possible de chaque champ.
+    return page.garder((texte, exactitude), lambda: _trouver(page, texte, exactitude))
+
+
+def _trouver(page: Page, texte: str, exactitude: Exactitude) -> list[list[Mot]]:
     voulu = simplifier(texte)
     lus = [
         (exact, ligne.mots(debut, fin))

@@ -1,12 +1,14 @@
 """Tracé intelligent : retrouve la place d'une valeur d'après des documents où elle a été montrée.
 
-Six techniques sont réunies : repères retrouvés malgré une lettre mal lue (Levenshtein), distances
+Dix techniques sont réunies : repères retrouvés malgré une lettre mal lue (Levenshtein), distances
 apprises (Bayes), note de chaque place (Student), voisins sur la page (graphe), répartition entre
-les champs (algorithme hongrois), puis une probabilité (empilement et calibration).
+les champs (algorithme hongrois), alignement des deux documents (Needleman-Wunsch), suite de signes
+(chaîne de Markov), mots autour (plus proches voisins, TF-IDF), place des champs entre eux
+(propagation de croyance), puis une probabilité (empilement et calibration).
 """
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from kalan.extraction import memoire
@@ -31,6 +33,8 @@ _PROCHE = 0.8
 _VIDE = 6.0
 """Coût d'un champ laissé vide : une place moins probable n'est pas proposée."""
 _MINIMUM = 0.5
+_RIVALE = 0.3
+"""En dessous, une autre valeur possible ne crée aucun doute. Réglé sur les factures d'essai."""
 _LEVES = (None, A_CONFIRMER, PLUSIEURS)
 """Doutes sur la place, et non sur la lecture : une place sûre les lève."""
 
@@ -39,6 +43,9 @@ _LEVES = (None, A_CONFIRMER, PLUSIEURS)
 class Choix:
     place: Place
     probabilite: float
+    """Baisse quand une autre valeur est aussi probable."""
+    seule: float
+    """Probabilité de cette place, sans regarder les autres."""
     exemples: int
     """Documents où une personne a montré ce champ."""
 
@@ -60,12 +67,35 @@ def choisir(
         possibles[cle] = [(p.place, -note) for p, note in zip(places, brutes, strict=True)]
         for p, juste in zip(places, justes, strict=True):
             probables[cle, p.place.mots] = juste
+    retenues = repartir(possibles, _VIDE)
     return {
         cle: Choix(
-            place, probables[cle, place.mots], sum(cle in exemple.places for exemple in proches)
+            place,
+            _partager(cle, retenues, {p: probables[cle, p.mots] for p, _ in possibles[cle]}),
+            probables[cle, place.mots],
+            sum(cle in exemple.places for exemple in proches),
         )
-        for cle, place in repartir(possibles, _VIDE).items()
+        for cle, place in retenues.items()
     }
+
+
+def _partager(cle: str, retenues: Mapping[str, Place], probables: Mapping[Place, float]) -> float:
+    """Une seule valeur est la bonne : une autre valeur aussi probable enlève la certitude."""
+    place = retenues[cle]
+    prises = {m for autre, p in retenues.items() if autre != cle for m in p.mots}
+    rivale = max(
+        (
+            juste
+            for p, juste in probables.items()
+            if p.compact != place.compact
+            and not prises.intersection(p.mots)
+            and not set(p.mots) & set(place.mots)
+        ),
+        default=0.0,
+    )
+    if rivale < _RIVALE:
+        return probables[place]
+    return probables[place] / max(1.0, probables[place] + rivale)
 
 
 def _proches(feuille: Feuille, exemples: Sequence[Corrige]) -> list[Exemple]:
@@ -98,7 +128,7 @@ def completer(document: Document, attendu: TypeAttendu, exemples: Sequence[Corri
 
 
 def _reunir(champ: Champ, demande: ChampAttendu, choix: Choix, pages: Sequence[Page]) -> Champ:
-    if choix.probabilite < _MINIMUM:
+    if choix.seule < _MINIMUM:
         return champ
     page = pages[choix.place.page]
     mots = [m for m in page.mots if m.id in choix.place.mots]
@@ -120,8 +150,12 @@ def _reunir(champ: Champ, demande: ChampAttendu, choix: Choix, pages: Sequence[P
     if champ.valeur is not None and champ.raison is None and champ.modele != memoire.NOM:
         # Deux méthodes sûres se contredisent : une personne choisit.
         return champ.model_copy(update={"raison": PLUSIEURS}) if sure else champ
-    if champ.valeur is not None and not sure:
-        # La mémoire recopie une place sans regarder ce qui est écrit : ce désaccord compte.
+    # La mémoire recopie une place sans regarder ce qui est écrit : ce désaccord compte.
+    copie = champ.modele == memoire.NOM and choix.seule >= SUR
+    if not sure and (champ.raison == PLUSIEURS or copie):
+        # Plusieurs valeurs restent possibles : le tracé dit laquelle montrer d'abord.
+        raison = PLUSIEURS
+    elif champ.valeur is not None and not sure:
         return champ.model_copy(update={"raison": champ.raison or PLUSIEURS})
     if raison is None and not sure:
         raison = INCERTAINE
