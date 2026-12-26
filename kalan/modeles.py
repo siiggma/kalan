@@ -114,6 +114,8 @@ class Cellule(_Objet):
     valeur: str | None = None
     """Forme normalisée, pour une colonne réglée."""
     raison: str | None = None
+    page: int | None = None
+    """Pour une colonne réglée : un tableau peut continuer sur une autre page."""
 
 
 class Tableau(_Objet):

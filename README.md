@@ -143,8 +143,9 @@ correction donne une valeur « à confirmer » ; deux corrections d'accord suffi
 
 Le module `kalan.placement` va plus loin : avec un à trois documents où une personne a montré les
 valeurs, il retrouve la place de chaque champ même si un tableau s'allonge ou si un repère est mal
-lu. Il réunit six techniques : repères de Levenshtein, distances bayésiennes, notes de Student,
-graphe de la page, affectation hongroise, empilement calibré. L'empilement livré (`pile.json`) est
+lu. Il réunit dix techniques : repères de Levenshtein, distances bayésiennes, notes de Student,
+graphe de la page, affectation hongroise, alignement de Needleman-Wunsch, chaîne de Markov, plus
+proches voisins (TF-IDF), propagation de croyance, empilement calibré. L'empilement livré (`pile.json`) est
 appris sur des factures générées, avec `kalan.placement.entrainement` ; il n'a jamais été mesuré sur
 de vraies factures.
 
@@ -156,14 +157,29 @@ En plus de ses libellés, un champ peut avoir :
   `dessus`), une distance et une tolérance en millimètres. Dans la tolérance, la note vaut 1 ; elle
   tombe à 0 au double. Deux repères, l'un au-dessus et l'autre en dessous, encadrent la valeur.
   `presence` vaut `obligatoire`, `facultatif` ou `interdit` : une page interdite est ignorée ;
-- `recherches` : `libelle`, `motif` (expression régulière), `signes`, `date`, `montant` et
-  `telephone`, essayées dans l'ordre tant qu'aucune réponse n'est sûre ;
+- `recherches` : `libelle`, `motif` (expression régulière), `signes`, `date`, `montant`, `telephone`,
+  `paragraphe`, `code_barres` et `groupe`, essayées dans l'ordre tant qu'aucune réponse n'est sûre ;
+- `exclusions` : les parties de la page où ne pas chercher ;
+- `script` : du JavaScript isolé. `preparer` restreint l'endroit où chercher, `noter` écarte ou baisse
+  une réponse. Il ne peut ni créer une valeur, ni augmenter un score ;
 - `choix` : quelle réponse garder s'il y en a plusieurs. Sans choix, une personne décide ;
 - `ancre` : le repère que suit la `zone`, au lieu d'une place fixe dans la page ;
 - `exactitude` : `exacte`, `normale` ou `large`, pour un libellé ou un repère mal lu.
 
 `kalan.extraction.regles.repondre` donne toutes les réponses de chaque recherche.
 `kalan.extraction.voisins.proposer_reperes` propose les repères d'une valeur montrée.
+
+Un repère peut aussi être un trait, un espace blanc, un code-barres ou un autre champ.
+
+`kalan.extraction.auto` trouve ces réglages seul, à partir de documents où les valeurs sont montrées :
+chaque document est lu avec un réglage appris sur les autres, et le meilleur est gardé.
+
+## Régler des tableaux et des variantes
+
+`TypeAttendu.tableaux` décrit les colonnes à lire, sous une ligne de titres ou par des éléments qui se
+répètent. `TypeAttendu.variantes` remplace des champs quand les textes d'un fournisseur sont imprimés.
+Si deux variantes correspondent, aucune ne sert. `kalan.classement.propositions.proposer` regroupe
+des documents corrigés d'une même présentation ; l'application décide d'en faire une variante.
 
 ## Entraîner un modèle
 

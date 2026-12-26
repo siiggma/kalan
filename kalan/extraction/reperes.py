@@ -107,7 +107,8 @@ def resoudre(champ: ChampAttendu, lus: Mapping[str, tuple[int, Position]]) -> Ch
     for repere in champ.reperes:
         if repere.sorte == "champ":
             repere = repere.model_copy()
-            repere._place = lus.get(repere.champ or "")
+            # Une place déjà donnée vient d'une personne qui a montré ce champ.
+            repere._place = lus.get(repere.champ or "") or repere._place
         resolus.append(repere)
     return champ.model_copy(update={"reperes": resolus})
 

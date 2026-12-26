@@ -184,4 +184,4 @@ def _convertir(colonne: ColonneAttendue, mots: Sequence[Mot], page: Page) -> Cel
     valeur, raison = convertir(champ, isoler(colonne.genre, lue.texte), page.langue)
     if valeur is not None and raison is None and (lue.score or 1) < _SEUIL:
         raison = INCERTAINE
-    return lue.model_copy(update={"valeur": valeur, "raison": raison})
+    return lue.model_copy(update={"valeur": valeur, "raison": raison, "page": page.numero})

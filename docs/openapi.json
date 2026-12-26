@@ -410,6 +410,17 @@
    "Cellule": {
     "additionalProperties": false,
     "properties": {
+     "page": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page"
+     },
      "position": {
       "anyOf": [
        {

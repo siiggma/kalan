@@ -149,7 +149,7 @@ def _analyser(choix: argparse.Namespace) -> int:
     print(f"Type : {code or 'non reconnu'}")
     for champ in document.champs:
         print(f"{champ.cle} : {champ.valeur or f'vide ({champ.raison})'}")
-    for doute in doutes.chercher(document, analyse.trouver(types, code)):
+    for doute in doutes.chercher(document, analyse.retenu(types, document)):
         print(f"À vérifier : {doute.message}")
     return 0
 
