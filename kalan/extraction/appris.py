@@ -14,7 +14,7 @@ from kalan.types import ChampAttendu
 
 DOCUMENTS_MIN = 2
 """Un libellé vu une seule fois peut être un hasard."""
-_DOCUMENTS_MAX = 60
+_DOCUMENTS_MAX = 30
 _ESSAIS_MAX = 10
 _LIBELLES_MAX = 30
 """Limite d'un champ, voir `ChampAttendu.libelles`."""
