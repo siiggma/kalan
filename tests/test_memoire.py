@@ -156,3 +156,19 @@ def test_un_pied_de_page_reecrit_garde_la_presentation() -> None:
     ]
     _, valeurs = completer(nouveau.model_copy(update={"mots": decales}), PREMIER)
     assert valeurs["contrat"] == "100003"
+
+
+@pytest.mark.parametrize("imprime", [": 100003", "100003 :", "– 100003", "- 100003"])
+def test_un_signe_seul_ne_fait_pas_partie_d_un_numero(imprime: str) -> None:
+    """« Contrat : 100003 » : le deux-points est un mot à part, collé à la zone."""
+    document, valeurs = completer(releve("Yao", imprime, "90,00"), PREMIER, SECOND)
+    contrat = document.champs[0]
+    assert (valeurs["contrat"], contrat.texte_lu, len(contrat.mots)) == ("100003", "100003", 1)
+
+
+def test_un_tiret_au_milieu_d_un_numero_est_garde() -> None:
+    libre = TYPE.model_copy(deep=True)
+    libre.champs[0].forme = None
+    document = Document(document="x", pages=[releve("Yao", ": 1000 - 03", "90,00")])
+    lu = memoire.completer(analyse.analyser(document, [libre]), libre, [PREMIER, SECOND])
+    assert lu.champs[0].valeur == "1000 - 03"

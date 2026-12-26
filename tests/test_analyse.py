@@ -184,6 +184,44 @@ def test_genres(genre: str, ligne: str, attendu: str | None) -> None:
     assert seul(genre, ligne)[0] == attendu
 
 
+@pytest.mark.parametrize(
+    ("genre", "ligne", "attendu"),
+    [
+        ("montant", "Valeur (20%)          200,00 €", "200.00"),
+        ("montant", "Valeur (20 %)          200,00", "200.00"),
+        ("montant", "Valeur 20 %          200,00", "200.00"),
+        ("montant", "Valeur (20,00 %) :          200,00", "200.00"),
+        ("montant", "Valeur (20%) : 200,00", "200.00"),
+        ("montant", "Valeur (20%)", None),
+        # La base ou la taxe : le libellé seul ne le dit pas.
+        ("montant", "Valeur (20%)          1000,00          200,00", None),
+        # Pour un autre genre, le taux est peut-être la valeur cherchée.
+        ("numero", "Valeur (20%)          40", "20"),
+        ("texte", "Valeur 20 %", "20 %"),
+    ],
+)
+def test_un_taux_apres_le_libelle(genre: str, ligne: str, attendu: str | None) -> None:
+    """« TVA (20%)     200,00 » : le taux fait partie du libellé, pas de la valeur."""
+    assert seul(genre, ligne)[0] == attendu
+
+
+@pytest.mark.parametrize(
+    ("libelle", "ligne", "attendu"),
+    [
+        ("TVA (20%)", "TVA (20%)          200,00", "200.00"),
+        ("TVA 20 %", "TVA 20 % :          200,00", "200.00"),
+        # « TVA % » annonce un taux : 20,00 n'est pas la taxe.
+        ("TVA", "TVA %          20,00", None),
+    ],
+)
+def test_un_taux_dans_le_libelle(libelle: str, ligne: str, attendu: str | None) -> None:
+    type_ = TypeAttendu.model_validate(
+        {"code": "f", "nom": "F", "champs": [champ("tva", "montant", libelle)]}
+    )
+    document = analyse.analyser(Document(document="x", pages=[page(ligne)]), [type_], "f")
+    assert document.champs[0].valeur == attendu
+
+
 def test_forme_et_liste() -> None:
     assert seul("numero", "Valeur : code 01234", forme="^[0-9]{5}$")[0] == "01234"
     assert seul("numero", "Valeur : 123", forme="^[0-9]{5}$") == (

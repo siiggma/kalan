@@ -52,6 +52,9 @@ _IDENTIFIANTS = {*"identifiant id numero no n code reference ref matricule".spli
 _MOTS_AVANT = 3
 # « N° : » et « Total TTC (FCFA) » : le signe et la précision ne font pas partie de la valeur.
 _LIAISON = re.compile(r"(?:[\s:=.–—_*°º]|-(?!\d)|\([^()\d\t]*\))*")
+# « TVA (20%) » et « TVA 20 % » : le taux précise le libellé d'un montant.
+_TAUX = re.compile(r"\(? ?\d{1,3}(?:[.,]\d{1,2})? ?% ?\)?")
+_FIN_DE_TAUX = re.compile(r" ?% ?\)?")
 _ESPACE_PERDUE = re.compile(r"\d{4}.*[ \u202f\u00a0]\d|\d[ \u202f\u00a0].*\d{4}")
 ESPACE_PERDUE = "Une espace manque dans ce montant, à confirmer"
 _ARTICLES = {*"au aux du des de le la les sur par selon".split()}
@@ -347,9 +350,15 @@ def _valeur(
     regle: float,
     rang: int,
 ) -> _Candidat | None:
+    depart, taux = debut, False
+    if champ.genre is GenreChamp.MONTANT:
+        debut, taux = _passer_le_taux(ligne, debut, fin)
     liaison = _LIAISON.match(ligne.texte, debut, fin)
-    separe = bool(liaison and "\t" in liaison[0])
     debut = liaison.end() if liaison else debut
+    separe = "\t" in ligne.texte[depart:debut]
+    if taux and separe and len(_montants(ligne, debut, fin)) > 1:
+        # « TVA (20%)     1000,00     200,00 » : la base ou la taxe, rien ne le dit ici.
+        return None
     # Une valeur ne traverse pas une colonne vide.
     colonne = ligne.texte.find("\t", debut, fin)
     fin = colonne if colonne >= 0 else fin
@@ -363,6 +372,24 @@ def _valeur(
         # « Client        Dossier 42 » : le numéro appartient à l'autre colonne.
         return None
     return _candidat(ligne, place, champ, langue, regle, rang)
+
+
+def _passer_le_taux(ligne: Ligne, debut: int, fin: int) -> tuple[int, bool]:
+    """Fin du taux placé juste après le libellé, et s'il y en a un."""
+    if debut and ligne.texte[debut - 1].isdigit():
+        # Le libellé réglé est « TVA (20%) » : il s'arrête à son dernier chiffre.
+        taux = _FIN_DE_TAUX.match(ligne.texte, debut, fin)
+    else:
+        liaison = _LIAISON.match(ligne.texte, debut, fin)
+        # Un taux dans une autre colonne n'est plus une précision du libellé.
+        colle = liaison is not None and "\t" not in liaison[0]
+        taux = _TAUX.match(ligne.texte, liaison.end(), fin) if liaison and colle else None
+    return (taux.end(), True) if taux else (debut, False)
+
+
+def _montants(ligne: Ligne, debut: int, fin: int) -> list[str]:
+    motif = re.compile(MOTIFS[GenreChamp.MONTANT])
+    return [m[0] for m in motif.finditer(ligne.texte, debut, fin)]
 
 
 def _faux_nom(champ: ChampAttendu, contenu: Sequence[Ligne], libelle: Libelle) -> bool:

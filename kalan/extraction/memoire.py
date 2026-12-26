@@ -178,14 +178,28 @@ def _relire(
     bornes = {c.mot for c in communs}
     if champ.genre is GenreChamp.TEXTE:
         # « EXEMPLE - 2 rue du Port » : un tiret seul sépare le nom de l'adresse.
-        bornes |= {m.id for m in page.mots if not any(c.isalnum() for c in m.texte)}
+        bornes |= {m.id for m in page.mots if _est_un_signe(m)}
+    elif champ.genre is GenreChamp.NUMERO:
+        # « Contrat : 100003 » : le deux-points n'est pas dans le numéro. « 12 - 34 » reste entier.
+        bornes |= {m.id for m in page.mots if _est_un_signe(m) and not set(m.texte) <= set("-/.")}
     mots = _dans(page, (gauche + dx, haut + dy, droite + dx, bas + dy), bornes)
+    if champ.genre is GenreChamp.NUMERO:
+        mots = _sans_signes_autour(mots)
     if not mots:
         return None
     texte = isoler(champ.genre, " ".join(m.texte for m in mots))
     valeur, raison = convertir(champ, texte, page.langue)
     score = min([_SCORE, *(m.score for m in mots if m.score is not None)])
     return _Lu(texte, valeur, raison, mots, score)
+
+
+def _est_un_signe(mot: Mot) -> bool:
+    return not any(c.isalnum() for c in mot.texte)
+
+
+def _sans_signes_autour(mots: Sequence[Mot]) -> list[Mot]:
+    pleins = [i for i, m in enumerate(mots) if not _est_un_signe(m)]
+    return list(mots[pleins[0] : pleins[-1] + 1]) if pleins else []
 
 
 def _dans(page: Page, zone: tuple[float, float, float, float], reperes: Set[str]) -> list[Mot]:
