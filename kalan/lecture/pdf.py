@@ -1,6 +1,7 @@
 """Lit un PDF page par page : texte déjà présent, sinon image pour l'OCR."""
 
 import ctypes
+import math
 from collections.abc import Generator
 from contextlib import closing
 from dataclasses import dataclass
@@ -13,6 +14,7 @@ import pypdfium2.raw as brut
 
 from kalan.erreurs import CodeErreur, ErreurKalan
 from kalan.lecture.formats import Limites
+from kalan.modeles import Vertical
 from kalan.ocr import Boite, Image
 
 RESOLUTION = 200
@@ -29,6 +31,7 @@ _IMAGES_MAXIMUM = 8
 class MotTexte:
     texte: str
     position: tuple[float, float, float, float]
+    vertical: Vertical | None = None
 
 
 @dataclass(frozen=True)
@@ -107,6 +110,7 @@ def _mots(page: Any) -> list[MotTexte]:
     mots: list[MotTexte] = []
     lettres: list[str] = []
     boites: list[tuple[float, float, float, float]] = []
+    sens: list[Vertical | None] = []
     taille = page.get_size()
 
     def fermer() -> None:
@@ -115,9 +119,10 @@ def _mots(page: Any) -> list[MotTexte]:
             position = (*bords[:, :2].min(axis=0), *bords[:, 2:].max(axis=0))
             g, h, d, b = (min(1.0, max(0.0, float(v))) for v in position)
             if d > g and b > h:
-                mots.append(MotTexte("".join(lettres), (g, h, d, b)))
+                mots.append(MotTexte("".join(lettres), (g, h, d, b), sens[0]))
         lettres.clear()
         boites.clear()
+        sens.clear()
 
     with closing(page.get_textpage()) as texte:
         # Certains caractères occupent deux unités : on lit donc un code par caractère.
@@ -128,13 +133,22 @@ def _mots(page: Any) -> list[MotTexte]:
                 fermer()
                 continue
             boite = _boite(page, texte, i)
-            if boites and boite and _separes(boites[-1], boite, taille):
+            ici = _sens(page, texte, i)
+            if boites and boite and (ici != sens[-1] or _separes(boites[-1], boite, taille)):
                 fermer()
             lettres.append(caractere)
+            sens.append(ici)
             if boite:
                 boites.append(boite)
         fermer()
     return mots
+
+
+def _sens(page: Any, texte: Any, i: int) -> Vertical | None:
+    """Les deux angles sont donnés dans le sens horaire : seul le sens affiché compte."""
+    angle = math.degrees(brut.FPDFText_GetCharAngle(texte, i)) + page.get_rotation()
+    quart: dict[int, Vertical] = {3: "monte", 1: "descend"}
+    return quart.get(round(angle / 90) % 4)
 
 
 def _boite(page: Any, texte: Any, i: int) -> tuple[float, float, float, float] | None:

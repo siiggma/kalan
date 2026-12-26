@@ -144,7 +144,13 @@ class Kalan:
         if source.mots is not None:
             page.source = "texte"
             page.mots = [
-                Mot(id=_id(page, i), texte=m.texte, position=m.position, score=None)
+                Mot(
+                    id=_id(page, i),
+                    texte=m.texte,
+                    position=m.position,
+                    score=None,
+                    vertical=m.vertical,
+                )
                 for i, m in enumerate(source.mots, 1)
             ]
             if image is not None and source.images:
@@ -187,7 +193,13 @@ class Kalan:
                 _fraction(b / hauteur),
             )
             page.mots.append(
-                Mot(id=_id(page, i), texte=lu.texte, position=position, score=round(lu.score, 4))
+                Mot(
+                    id=_id(page, i),
+                    texte=lu.texte,
+                    position=position,
+                    score=round(lu.score, 4),
+                    vertical=lu.vertical,
+                )
             )
         if not lus:
             _illisible(page, "Aucun texte trouvé")
@@ -228,6 +240,7 @@ class Kalan:
                             texte=lu.texte,
                             position=position,
                             score=round(lu.score, 4),
+                            vertical=lu.vertical,
                         )
                     )
         finally:

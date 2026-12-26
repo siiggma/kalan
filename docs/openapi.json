@@ -407,6 +407,57 @@
     "title": "Capacites",
     "type": "object"
    },
+   "Case": {
+    "additionalProperties": false,
+    "description": "Case à cocher dessinée sur la page.",
+    "properties": {
+     "cochee": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cochee"
+     },
+     "position": {
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       }
+      ],
+      "title": "Position",
+      "type": "array"
+     }
+    },
+    "required": [
+     "cochee",
+     "position"
+    ],
+    "title": "Case",
+    "type": "object"
+   },
    "Cellule": {
     "additionalProperties": false,
     "properties": {
@@ -660,31 +711,7 @@
      "exclusions": {
       "default": [],
       "items": {
-       "maxItems": 4,
-       "minItems": 4,
-       "prefixItems": [
-        {
-         "maximum": 1.0,
-         "minimum": 0.0,
-         "type": "number"
-        },
-        {
-         "maximum": 1.0,
-         "minimum": 0.0,
-         "type": "number"
-        },
-        {
-         "maximum": 1.0,
-         "minimum": 0.0,
-         "type": "number"
-        },
-        {
-         "maximum": 1.0,
-         "minimum": 0.0,
-         "type": "number"
-        }
-       ],
-       "type": "array"
+       "$ref": "#/components/schemas/Exclusion"
       },
       "maxItems": 10,
       "title": "Exclusions",
@@ -743,16 +770,38 @@
       "enum": [
        "toutes",
        "premiere",
-       "derniere"
+       "derniere",
+       "plage"
       ],
       "title": "Page",
       "type": "string"
+     },
+     "page_debut": {
+      "default": 1,
+      "maximum": 10000.0,
+      "minimum": 1.0,
+      "title": "Page Debut",
+      "type": "integer"
+     },
+     "page_fin": {
+      "anyOf": [
+       {
+        "maximum": 10000.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Fin"
      },
      "recherches": {
       "default": [],
       "items": {
        "discriminator": {
         "mapping": {
+         "case": "#/components/schemas/ParCase",
          "code_barres": "#/components/schemas/ParCodeBarres",
          "date": "#/components/schemas/ParDate",
          "groupe": "#/components/schemas/ParGroupe-Input",
@@ -760,6 +809,7 @@
          "montant": "#/components/schemas/ParMontant-Input",
          "motif": "#/components/schemas/ParMotif",
          "paragraphe": "#/components/schemas/ParParagraphe",
+         "signature": "#/components/schemas/ParSignature",
          "signes": "#/components/schemas/ParSignes",
          "telephone": "#/components/schemas/ParTelephone"
         },
@@ -792,6 +842,12 @@
         },
         {
          "$ref": "#/components/schemas/ParGroupe-Input"
+        },
+        {
+         "$ref": "#/components/schemas/ParCase"
+        },
+        {
+         "$ref": "#/components/schemas/ParSignature"
         }
        ]
       },
@@ -919,31 +975,7 @@
      "exclusions": {
       "default": [],
       "items": {
-       "maxItems": 4,
-       "minItems": 4,
-       "prefixItems": [
-        {
-         "maximum": 1.0,
-         "minimum": 0.0,
-         "type": "number"
-        },
-        {
-         "maximum": 1.0,
-         "minimum": 0.0,
-         "type": "number"
-        },
-        {
-         "maximum": 1.0,
-         "minimum": 0.0,
-         "type": "number"
-        },
-        {
-         "maximum": 1.0,
-         "minimum": 0.0,
-         "type": "number"
-        }
-       ],
-       "type": "array"
+       "$ref": "#/components/schemas/Exclusion"
       },
       "maxItems": 10,
       "title": "Exclusions",
@@ -1002,16 +1034,38 @@
       "enum": [
        "toutes",
        "premiere",
-       "derniere"
+       "derniere",
+       "plage"
       ],
       "title": "Page",
       "type": "string"
+     },
+     "page_debut": {
+      "default": 1,
+      "maximum": 10000.0,
+      "minimum": 1.0,
+      "title": "Page Debut",
+      "type": "integer"
+     },
+     "page_fin": {
+      "anyOf": [
+       {
+        "maximum": 10000.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Fin"
      },
      "recherches": {
       "default": [],
       "items": {
        "discriminator": {
         "mapping": {
+         "case": "#/components/schemas/ParCase",
          "code_barres": "#/components/schemas/ParCodeBarres",
          "date": "#/components/schemas/ParDate",
          "groupe": "#/components/schemas/ParGroupe-Output",
@@ -1019,6 +1073,7 @@
          "montant": "#/components/schemas/ParMontant-Output",
          "motif": "#/components/schemas/ParMotif",
          "paragraphe": "#/components/schemas/ParParagraphe",
+         "signature": "#/components/schemas/ParSignature",
          "signes": "#/components/schemas/ParSignes",
          "telephone": "#/components/schemas/ParTelephone"
         },
@@ -1051,6 +1106,12 @@
         },
         {
          "$ref": "#/components/schemas/ParGroupe-Output"
+        },
+        {
+         "$ref": "#/components/schemas/ParCase"
+        },
+        {
+         "$ref": "#/components/schemas/ParSignature"
         }
        ]
       },
@@ -1901,6 +1962,55 @@
     "title": "EtatService",
     "type": "object"
    },
+   "Exclusion": {
+    "additionalProperties": false,
+    "description": "Partie de la page où ne rien chercher.",
+    "properties": {
+     "ancre": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Ancre"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "zone": {
+      "maxItems": 4,
+      "minItems": 4,
+      "prefixItems": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       }
+      ],
+      "title": "Zone",
+      "type": "array"
+     }
+    },
+    "required": [
+     "zone"
+    ],
+    "title": "Exclusion",
+    "type": "object"
+   },
    "Forme": {
     "additionalProperties": false,
     "properties": {
@@ -2138,6 +2248,21 @@
      "texte": {
       "title": "Texte",
       "type": "string"
+     },
+     "vertical": {
+      "anyOf": [
+       {
+        "enum": [
+         "monte",
+         "descend"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Vertical"
      }
     },
     "required": [
@@ -2228,12 +2353,57 @@
    "Page": {
     "additionalProperties": false,
     "properties": {
+     "cases": {
+      "default": [],
+      "items": {
+       "$ref": "#/components/schemas/Case"
+      },
+      "title": "Cases",
+      "type": "array"
+     },
      "codes": {
       "default": [],
       "items": {
        "$ref": "#/components/schemas/CodeBarres"
       },
       "title": "Codes",
+      "type": "array"
+     },
+     "dessins_lus": {
+      "default": false,
+      "title": "Dessins Lus",
+      "type": "boolean"
+     },
+     "encres": {
+      "default": [],
+      "items": {
+       "maxItems": 4,
+       "minItems": 4,
+       "prefixItems": [
+        {
+         "maximum": 1.0,
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "maximum": 1.0,
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "maximum": 1.0,
+         "minimum": 0.0,
+         "type": "number"
+        },
+        {
+         "maximum": 1.0,
+         "minimum": 0.0,
+         "type": "number"
+        }
+       ],
+       "type": "array"
+      },
+      "title": "Encres",
       "type": "array"
      },
      "erreur": {
@@ -2323,6 +2493,41 @@
      "hauteur"
     ],
     "title": "Page",
+    "type": "object"
+   },
+   "ParCase": {
+    "additionalProperties": false,
+    "description": "Case cochée à côté d'un texte.\n\nPour une liste : chaque option a sa case. Pour « oui ou non » : une case près d'un des\nlibellés, ou une case pour « Oui » et une autre pour « Non ».",
+    "properties": {
+     "cote": {
+      "default": "auto",
+      "enum": [
+       "auto",
+       "gauche",
+       "droite"
+      ],
+      "title": "Cote",
+      "type": "string"
+     },
+     "libelles": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 30,
+      "title": "Libelles",
+      "type": "array"
+     },
+     "sorte": {
+      "const": "case",
+      "default": "case",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "title": "ParCase",
     "type": "object"
    },
    "ParCodeBarres": {
@@ -2464,6 +2669,19 @@
       "title": "Garde",
       "type": "integer"
      },
+     "minimum": {
+      "anyOf": [
+       {
+        "maximum": 6.0,
+        "minimum": 2.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Minimum"
+     },
      "sorte": {
       "const": "groupe",
       "default": "groupe",
@@ -2529,6 +2747,19 @@
       "minimum": 1.0,
       "title": "Garde",
       "type": "integer"
+     },
+     "minimum": {
+      "anyOf": [
+       {
+        "maximum": 6.0,
+        "minimum": 2.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Minimum"
      },
      "sorte": {
       "const": "groupe",
@@ -2772,6 +3003,27 @@
      }
     },
     "title": "ParParagraphe",
+    "type": "object"
+   },
+   "ParSignature": {
+    "additionalProperties": false,
+    "description": "Une signature, ou un tampon, est présente dans la zone du champ ou près de ses repères.",
+    "properties": {
+     "largeur": {
+      "default": 8,
+      "maximum": 100.0,
+      "minimum": 2.0,
+      "title": "Largeur",
+      "type": "number"
+     },
+     "sorte": {
+      "const": "signature",
+      "default": "signature",
+      "title": "Sorte",
+      "type": "string"
+     }
+    },
+    "title": "ParSignature",
     "type": "object"
    },
    "ParSignes": {
@@ -3387,6 +3639,17 @@
       "title": "Colonnes",
       "type": "array"
      },
+     "exceptions": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Exceptions",
+      "type": "array"
+     },
      "fin": {
       "default": [],
       "items": {
@@ -3407,6 +3670,18 @@
       "title": "Lecture",
       "type": "string"
      },
+     "maitresse": {
+      "anyOf": [
+       {
+        "pattern": "^[a-z][a-z0-9_]{0,49}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Maitresse"
+     },
      "nom": {
       "maxLength": 200,
       "minLength": 1,
@@ -3423,10 +3698,31 @@
       "enum": [
        "toutes",
        "premiere",
-       "derniere"
+       "derniere",
+       "plage"
       ],
       "title": "Page",
       "type": "string"
+     },
+     "page_debut": {
+      "default": 1,
+      "maximum": 10000.0,
+      "minimum": 1.0,
+      "title": "Page Debut",
+      "type": "integer"
+     },
+     "page_fin": {
+      "anyOf": [
+       {
+        "maximum": 10000.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Fin"
      }
     },
     "required": [
@@ -3454,6 +3750,17 @@
       "title": "Colonnes",
       "type": "array"
      },
+     "exceptions": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Exceptions",
+      "type": "array"
+     },
      "fin": {
       "default": [],
       "items": {
@@ -3474,6 +3781,18 @@
       "title": "Lecture",
       "type": "string"
      },
+     "maitresse": {
+      "anyOf": [
+       {
+        "pattern": "^[a-z][a-z0-9_]{0,49}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Maitresse"
+     },
      "nom": {
       "maxLength": 200,
       "minLength": 1,
@@ -3490,10 +3809,31 @@
       "enum": [
        "toutes",
        "premiere",
-       "derniere"
+       "derniere",
+       "plage"
       ],
       "title": "Page",
       "type": "string"
+     },
+     "page_debut": {
+      "default": 1,
+      "maximum": 10000.0,
+      "minimum": 1.0,
+      "title": "Page Debut",
+      "type": "integer"
+     },
+     "page_fin": {
+      "anyOf": [
+       {
+        "maximum": 10000.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Page Fin"
      }
     },
     "required": [
@@ -3707,6 +4047,17 @@
       "title": "Controles",
       "type": "array"
      },
+     "interdits": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Interdits",
+      "type": "array"
+     },
      "mots": {
       "default": [],
       "items": {
@@ -3839,6 +4190,17 @@
       },
       "maxItems": 100,
       "title": "Controles",
+      "type": "array"
+     },
+     "interdits": {
+      "default": [],
+      "items": {
+       "maxLength": 200,
+       "minLength": 1,
+       "type": "string"
+      },
+      "maxItems": 50,
+      "title": "Interdits",
       "type": "array"
      },
      "mots": {

@@ -2,6 +2,7 @@
 
 import sys
 import threading
+from dataclasses import replace
 from typing import Any
 
 import cv2
@@ -15,6 +16,9 @@ _ZONES_POUR_LE_SENS = 24
 _ENCRE = 140
 _HAUTEUR_LIGNE = (10, 150)
 _OUBLIS_MAX = 30
+_COUCHEE = 2.0
+"""Hauteur sur largeur, à partir de laquelle une ligne est couchée."""
+_COUCHEES_MAX = 20
 
 
 class PpOcr:
@@ -109,7 +113,32 @@ class PpOcr:
                 places = [MotLu(m.texte, _decaler(m.boite, g, h), m.score) for m in ligne]
                 nouveaux = [mot for mot in places if not recouvre(mot.boite, deja)]
                 lignes += [nouveaux] if nouveaux else []
-        return [mot for ligne in _ordonner(lignes) for mot in ligne]
+        couchees = [ligne for ligne in lignes if _est_couchee(ligne)]
+        droites = [ligne for ligne in lignes if not _est_couchee(ligne)]
+        relues = [self._relire_couchee(image, ligne) for ligne in couchees[:_COUCHEES_MAX]]
+        ordre = _ordonner(droites) + relues + couchees[_COUCHEES_MAX:]
+        return [mot for ligne in ordre for mot in ligne]
+
+    def _relire_couchee(self, image: Image, ligne: list[MotLu]) -> list[MotLu]:
+        """RapidOCR couche ces lignes toujours du même côté : lues à l'envers, elles sont fausses.
+
+        L'autre sens est essayé, et la lecture la plus sûre est gardée.
+        """
+        x0, y0, x1, y1 = _autour(ligne)
+        marge = x1 - x0
+        x0, y0 = max(0, x0 - marge // 2), max(0, y0 - marge)
+        morceau = image[y0 : y1 + marge, x0 : x1 + marge // 2]
+        tourne = np.ascontiguousarray(np.rot90(morceau, -1))
+        lues = [li for li in self._lignes(tourne) if not _est_couchee(li)]
+        descend = [replace(m, vertical="descend") for m in ligne]
+        if not lues or _confiance(monte := max(lues, key=_longueur)) <= _confiance(ligne):
+            return descend
+        bas = y0 + morceau.shape[0]
+        return [
+            MotLu(m.texte, (x0 + h, bas - d, x0 + b, bas - g), m.score, "monte")
+            for m in monte
+            for g, h, d, b in [m.boite]
+        ]
 
     def _lignes(self, image: Image) -> list[list[MotLu]]:
         # Un vote de toutes les lignes a déjà mis la page dans le bon sens. Seule, une ligne trompe
@@ -133,6 +162,25 @@ class PpOcr:
         return lignes
 
 
+def _autour(ligne: list[MotLu]) -> tuple[int, int, int, int]:
+    gauches, hauts, droites, bas = zip(*(m.boite for m in ligne), strict=True)
+    return int(min(gauches)), int(min(hauts)), round(max(droites)), round(max(bas))
+
+
+def _est_couchee(ligne: list[MotLu]) -> bool:
+    x0, y0, x1, y1 = _autour(ligne)
+    # « 1 » ou « l » est haut sans être couché.
+    return y1 - y0 > _COUCHEE * (x1 - x0) and _longueur(ligne) > 1
+
+
+def _longueur(ligne: list[MotLu]) -> int:
+    return sum(len(m.texte) for m in ligne)
+
+
+def _confiance(ligne: list[MotLu]) -> float:
+    return sum(m.score * len(m.texte) for m in ligne) / _longueur(ligne)
+
+
 def _oublis(image: Image, lignes: list[list[MotLu]]) -> list[tuple[int, int, int, int]]:
     """Zones avec de l'encre, de la taille d'une ligne, où aucun mot n'a été lu."""
     hauteur, largeur = image.shape[:2]
@@ -140,7 +188,7 @@ def _oublis(image: Image, lignes: list[list[MotLu]]) -> list[tuple[int, int, int
     for ligne in lignes:
         for mot in ligne:
             g, h, d, b = (int(v) for v in mot.boite)
-            marge = max(4, (b - h) // 3)
+            marge = max(4, (d - g if _est_couchee(ligne) else b - h) // 3)
             encre[max(0, h - marge) : b + marge, max(0, g - marge) : d + marge] = 0
     # Les lettres proches sont reliées pour former une ligne.
     reliee = cv2.morphologyEx(encre, cv2.MORPH_CLOSE, np.ones((5, 35), np.uint8))

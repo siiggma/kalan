@@ -18,6 +18,9 @@ class _Objet(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+Vertical = Literal["monte", "descend"]
+
+
 class Mot(_Objet):
     id: str
     texte: str
@@ -26,6 +29,8 @@ class Mot(_Objet):
     """Vide quand le texte était déjà dans le fichier : aucun OCR n'a été fait."""
     manuscrit: bool | None = None
     """Vide tant que rien ne sait distinguer le manuscrit de l'imprimé."""
+    vertical: Vertical | None = None
+    """Sens de lecture d'un texte couché dans une page droite. Vide : texte normal."""
 
 
 class ErreurPage(_Objet):
@@ -196,6 +201,13 @@ def _texte_page(page: Page) -> str:
 
 
 def meme_ligne(avant: Mot, apres: Mot) -> bool:
+    if avant.vertical != apres.vertical:
+        return False
+    if avant.vertical:
+        milieu = (apres.position[0] + apres.position[2]) / 2
+        suit = apres.position[1] - avant.position[1]
+        dedans = avant.position[0] <= milieu <= avant.position[2]
+        return dedans and (suit <= 0 if avant.vertical == "monte" else suit >= 0)
     milieu = (apres.position[1] + apres.position[3]) / 2
     return avant.position[1] <= milieu <= avant.position[3] and (
         apres.position[0] >= avant.position[0]

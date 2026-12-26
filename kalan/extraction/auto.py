@@ -67,7 +67,7 @@ def _regler(champ: ChampAttendu, exemples: Sequence[Exemple]) -> Reglage:
         essais = _candidats(nu, [exemples[i] for i in autres], [montrees[i] for i in autres])
         for nom, essai in essais:
             if nom in notes:
-                note = _essayer(essai, exemple, montrees[rang])
+                note = essayer(essai, exemple, montrees[rang])
                 notes[nom] += note
                 justes[nom] += note > 0
     # À égalité, le premier : c'est le plus simple à comprendre et à corriger.
@@ -97,7 +97,7 @@ def _lire(champ: ChampAttendu, exemple: Exemple) -> Proposition:
     return lue
 
 
-def _essayer(essai: ChampAttendu, exemple: Exemple, attendue: Proposition) -> int:
+def essayer(essai: ChampAttendu, exemple: Exemple, attendue: Proposition) -> int:
     """2 : juste. 1 : juste, avec un doute. 0 : vide. Une valeur fausse coûte plus qu'un vide."""
     attendu = TypeAttendu(code="essai", nom="Essai", champs=[essai])
     lu = ExtracteurRegles().extraire(exemple.pages, attendu)[0]

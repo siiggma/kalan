@@ -7,6 +7,8 @@ from typing import Protocol
 import numpy as np
 from numpy.typing import NDArray
 
+from kalan.modeles import Vertical
+
 Image = NDArray[np.uint8]
 """Image en couleur, canaux bleu, vert, rouge."""
 Boite = tuple[float, float, float, float]
@@ -21,6 +23,7 @@ class MotLu:
     boite: Boite
     """Gauche, haut, droite, bas, en pixels."""
     score: float
+    vertical: Vertical | None = None
 
 
 class MoteurOcr(Protocol):

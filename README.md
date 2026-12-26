@@ -158,8 +158,11 @@ En plus de ses libellés, un champ peut avoir :
   tombe à 0 au double. Deux repères, l'un au-dessus et l'autre en dessous, encadrent la valeur.
   `presence` vaut `obligatoire`, `facultatif` ou `interdit` : une page interdite est ignorée ;
 - `recherches` : `libelle`, `motif` (expression régulière), `signes`, `date`, `montant`, `telephone`,
-  `paragraphe`, `code_barres` et `groupe`, essayées dans l'ordre tant qu'aucune réponse n'est sûre ;
-- `exclusions` : les parties de la page où ne pas chercher ;
+  `paragraphe`, `code_barres`, `groupe`, `case` et `signature`, essayées dans l'ordre tant qu'aucune
+  réponse n'est sûre. Un `groupe` avec un `minimum` accepte des éléments absents ;
+- `exclusions` : les parties de la page où ne pas chercher. Avec une `ancre`, une partie suit un texte
+  imprimé ; si ce texte manque, elle ne sert pas ;
+- `page` : `toutes`, `premiere`, `derniere` ou `plage`, avec `page_debut` et `page_fin` ;
 - `script` : du JavaScript isolé. `preparer` restreint l'endroit où chercher, `noter` écarte ou baisse
   une réponse. Il ne peut ni créer une valeur, ni augmenter un score ;
 - `choix` : quelle réponse garder s'il y en a plusieurs. Sans choix, une personne décide ;
@@ -169,6 +172,17 @@ En plus de ses libellés, un champ peut avoir :
 `kalan.extraction.regles.repondre` donne toutes les réponses de chaque recherche.
 `kalan.extraction.voisins.proposer_reperes` propose les repères d'une valeur montrée.
 
+Une case à cocher (`case`) remplit un champ « liste » ou « oui ou non ». Une `signature` répond « oui »
+ou « non » dans une zone ou près d'un repère ; un tampon ou un logo compte aussi. Ces deux réponses
+viennent de l'image et passent toujours par une personne. Sans image (`Page.dessins_lus` faux), le
+champ reste vide. Essayé seulement sur des formulaires dessinés ; un bouton rond n'est pas reconnu.
+
+Un texte couché dans une page droite est lu dans les deux sens. `Mot.vertical` dit s'il monte ou
+descend, et ses mots forment une ligne à part.
+
+`kalan.extraction.appris.chercher` propose les libellés que des corrections montrent, s'ils aident au
+moins deux documents et n'en abîment aucun. L'application les fait accepter par une personne.
+
 Un repère peut aussi être un trait, un espace blanc, un code-barres ou un autre champ.
 
 `kalan.extraction.auto` trouve ces réglages seul, à partir de documents où les valeurs sont montrées :
@@ -177,7 +191,9 @@ chaque document est lu avec un réglage appris sur les autres, et le meilleur es
 ## Régler des tableaux et des variantes
 
 `TypeAttendu.tableaux` décrit les colonnes à lire, sous une ligne de titres ou par des éléments qui se
-répètent. `TypeAttendu.variantes` remplace des champs quand les textes d'un fournisseur sont imprimés.
+répètent. Un tableau continue sur la page suivante, même sans titres répétés. `maitresse` est la colonne
+qui ouvre chaque ligne, et `exceptions` les mots qui n'en ouvrent pas. `TypeAttendu.interdits` écarte
+un type si un de ces textes est en haut de la première page. `TypeAttendu.variantes` remplace des champs quand les textes d'un fournisseur sont imprimés.
 Si deux variantes correspondent, aucune ne sert. `kalan.classement.propositions.proposer` regroupe
 des documents corrigés d'une même présentation ; l'application décide d'en faire une variante.
 

@@ -44,13 +44,28 @@ def lignes(page: Page) -> list[Ligne]:
 
 def _lignes(page: Page) -> list[Ligne]:
     groupes: list[list[Mot]] = []
-    for mot in page.mots:
+    for mot in (m for m in page.mots if m.vertical is None):
         if groupes and meme_ligne(groupes[-1][-1], mot):
             groupes[-1].append(mot)
         else:
             groupes.append([mot])
+    groupes += _couches(page)
     rapport = page.largeur / page.hauteur if page.hauteur else 1.0
     return [assembler(page.numero, groupe, rapport) for groupe in groupes]
+
+
+def _couches(page: Page) -> list[list[Mot]]:
+    """Lignes couchées. Un PDF range parfois leurs mots dans le désordre."""
+    groupes: list[list[Mot]] = []
+    couches = [m for m in page.mots if m.vertical]
+    couches.sort(key=lambda m: -m.position[3] if m.vertical == "monte" else m.position[1])
+    for mot in couches:
+        suite = next((g for g in groupes if meme_ligne(g[-1], mot)), None)
+        if suite:
+            suite.append(mot)
+        else:
+            groupes.append([mot])
+    return groupes
 
 
 def assembler(page: int, mots: Iterable[Mot], rapport: float) -> Ligne:
@@ -58,14 +73,21 @@ def assembler(page: int, mots: Iterable[Mot], rapport: float) -> Ligne:
     avant: Mot | None = None
     for mot in mots:
         if avant:
-            ecart = (mot.position[0] - avant.position[2]) * rapport
-            hauteur = avant.position[3] - avant.position[1]
+            ecart, hauteur = _ecart(avant, mot, rapport)
             texte += "\t" if ecart > _GRAND_ECART * hauteur else " "
             porteurs.append(None)
         texte += mot.texte
         porteurs += [mot] * len(mot.texte)
         avant = mot
     return Ligne(page, texte, simplifier(texte), porteurs)
+
+
+def _ecart(avant: Mot, mot: Mot, rapport: float) -> tuple[float, float]:
+    """Espace entre deux mots et hauteur des lettres, dans le sens de la lecture."""
+    a, b = avant.position, mot.position
+    if avant.vertical is None:
+        return (b[0] - a[2]) * rapport, a[3] - a[1]
+    return a[1] - b[3] if avant.vertical == "monte" else b[1] - a[3], (a[2] - a[0]) * rapport
 
 
 _EXACTITUDES = {"exacte": (0, 1.0), "normale": (6, 0.83), "large": (4, 0.7)}
