@@ -15,6 +15,7 @@ from kalan.extraction.conversion import convertir
 from kalan.extraction.groupes import Trouve, elements
 from kalan.extraction.regles import MOTIFS, isoler
 from kalan.extraction.tableau import Cellules, Rangee, Zone
+from kalan.extraction.zone import pages_voulues
 from kalan.modeles import Cellule, Colonne, Mot, Page, Tableau
 from kalan.texte import Ligne, contient, occurrences, simplifier
 from kalan.types import ChampAttendu, ColonneAttendue, TableauAttendu
@@ -43,8 +44,7 @@ def chercher(pages: Sequence[Page], voulus: Sequence[TableauAttendu]) -> list[Ta
 
 
 def _un(pages: Sequence[Page], voulu: TableauAttendu) -> Tableau | None:
-    if voulu.page != "toutes":
-        pages = pages[:1] if voulu.page == "premiere" else pages[-1:]
+    pages = pages_voulues(pages, voulu)
     parties = _par_titres(pages, voulu) if voulu.lecture == "titres" else _par_groupes(pages, voulu)
     if not parties:
         return None

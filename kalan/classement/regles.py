@@ -13,6 +13,7 @@ _TITRE_EN_HAUT, _TITRE_AILLEURS = 0.95, 0.75
 _MOTS_MINI, _MOTS_MAXI = 0.4, 0.85
 _HAUT_DE_PAGE = 0.35
 _ECART = 0.1
+INTERDIT = "Un texte interdit par le type est imprimé en haut du document"
 
 
 class ClasseurRegles:
@@ -47,3 +48,18 @@ def _note(lues: Sequence[Ligne], attendu: TypeAttendu) -> float:
             part = trouves / len(attendu.mots)
             note = max(note, _MOTS_MINI + (_MOTS_MAXI - _MOTS_MINI) * part)
     return note
+
+
+def interdit(pages: Sequence[Page], attendu: TypeAttendu) -> bool:
+    """Un texte qui exclut ce type est imprimé en haut de la première page.
+
+    Plus bas, « avoir » est souvent un verbe ou un autre document cité.
+    """
+    if not attendu.interdits or not pages:
+        return False
+    haut = [
+        ligne
+        for ligne in lignes(pages[0])
+        if (mots := ligne.mots(0, len(ligne.texte))) and mots[0].position[1] <= _HAUT_DE_PAGE
+    ]
+    return any(contient(x.simple, simplifier(t)) for x in haut for t in attendu.interdits)

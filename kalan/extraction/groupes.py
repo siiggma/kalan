@@ -38,26 +38,44 @@ def elements(contenu: Sequence[Ligne], voulu: Element, motif_montant: str) -> li
 def chercher(
     page: Page, contenu: Sequence[Ligne], voulu: ParGroupe, motif_montant: str
 ) -> list[Trouve]:
-    """L'élément qui donne la valeur, pour chaque groupe complet de la page."""
+    """L'élément qui donne la valeur, pour chaque groupe de la page."""
     listes = [elements(contenu, e, motif_montant) for e in voulu.elements]
-    gardes: list[Trouve] = []
-    for premier in listes[0]:
-        groupe = [premier]
-        for possibles in listes[1:]:
-            proches = [
-                (distance, t)
-                for t in possibles
-                if (distance := _distance(page, premier.place, t.place)) <= voulu.distance
-                and not any(_memes(t, deja) for deja in groupe)
-            ]
-            if not proches:
-                break
-            groupe.append(min(proches, key=lambda x: x[0])[1])
+    rang = voulu.garde - 1
+    complets = [_reunir(page, premier, listes[1:], voulu) for premier in listes[0]]
+    gardes = list[Trouve]()
+    for groupe in complets:
         if len(groupe) == len(listes):
-            gardee = groupe[voulu.garde - 1]
-            if not any(_memes(gardee, g) for g in gardes):
-                gardes.append(gardee)
+            _ajouter(gardes, groupe[rang])
+    if voulu.minimum is None or voulu.minimum == len(listes):
+        return gardes
+    # Il manque un élément, peut-être le premier : le groupe se forme autour de la valeur.
+    for valeur in listes[rang]:
+        autres = [x for i, x in enumerate(listes) if i != rang]
+        if len(_reunir(page, valeur, autres, voulu)) >= voulu.minimum:
+            _ajouter(gardes, valeur)
     return gardes
+
+
+def _reunir(
+    page: Page, premier: Trouve, listes: Sequence[Sequence[Trouve]], voulu: ParGroupe
+) -> list[Trouve]:
+    """Le plus proche de chaque sorte. Une sorte sans élément assez proche manque."""
+    groupe = [premier]
+    for possibles in listes:
+        proches = [
+            (distance, t)
+            for t in possibles
+            if (distance := _distance(page, premier.place, t.place)) <= voulu.distance
+            and not any(_memes(t, deja) for deja in groupe)
+        ]
+        if proches:
+            groupe.append(min(proches, key=lambda x: x[0])[1])
+    return groupe
+
+
+def _ajouter(gardes: list[Trouve], trouve: Trouve) -> None:
+    if not any(_memes(trouve, g) for g in gardes):
+        gardes.append(trouve)
 
 
 def _memes(a: Trouve, b: Trouve) -> bool:

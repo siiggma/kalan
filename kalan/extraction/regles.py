@@ -15,7 +15,7 @@ from kalan.extraction import blocs, dates, groupes, recherche, reperes
 from kalan.extraction.candidat import DOUTE, Candidat, Lues
 from kalan.extraction.conversion import DELAI, convertir, respecte
 from kalan.extraction.juge import Juge
-from kalan.extraction.zone import dans_la_zone, dedans, exclue, pages_du_champ, restreindre
+from kalan.extraction.zone import dans_la_zone, dedans, exclue, pages_voulues, restreindre
 from kalan.manuscrit import A_LIRE
 from kalan.modeles import Champ, Mot, Page, Position
 from kalan.texte import Ligne, assembler, lignes, occurrences, ressemble, simplifier
@@ -232,7 +232,7 @@ def _retenir(etapes: Sequence[list[Candidat]], champ: ChampAttendu, toutes: bool
 def _pages_utiles(
     lues: Lues, champ: ChampAttendu, pages: Sequence[Page]
 ) -> Iterator[tuple[Page, Sequence[Ligne]]]:
-    permises = {p.numero for p in pages_du_champ(pages, champ)}
+    permises = {p.numero for p in pages_voulues(pages, champ)}
     for page, contenu in lues:
         if page.numero in permises and reperes.page_permise(page, champ):
             yield page, contenu
@@ -251,7 +251,7 @@ def _par_libelle(
             champ = demandes[libelle.champ]
             if page.numero not in permises[champ.cle] or _faux_nom(champ, contenu, libelle):
                 continue
-            if exclue(libelle.mots(contenu), champ):
+            if exclue(page, libelle.mots(contenu), champ):
                 continue
             vus.add(champ.cle)
             if champ.manuscrit:
@@ -330,10 +330,10 @@ def _sans_la_monnaie(ligne: Ligne, debut: int, fin: int, champ: ChampAttendu) ->
 def _selon_les_reperes(
     candidats: Iterable[Candidat], champ: ChampAttendu, pages: Sequence[Page]
 ) -> list[Candidat]:
-    candidats = [c for c in candidats if not exclue(c.mots, champ)]
+    par_numero = {p.numero: p for p in pages}
+    candidats = [c for c in candidats if not exclue(par_numero[c.page], c.mots, champ)]
     if not champ.reperes:
         return candidats
-    par_numero = {p.numero: p for p in pages}
     gardes = []
     for c in candidats:
         page = par_numero[c.page]

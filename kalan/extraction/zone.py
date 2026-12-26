@@ -5,13 +5,19 @@ from collections.abc import Sequence
 from kalan.extraction import reperes
 from kalan.modeles import Mot, Page, Position
 from kalan.texte import Ligne
-from kalan.types import ChampAttendu
+from kalan.types import ChampAttendu, Exclusion, TableauAttendu
 
 
-def pages_du_champ(pages: Sequence[Page], champ: ChampAttendu) -> Sequence[Page]:
-    if champ.page == "premiere":
-        return pages[:1]
-    return pages[-1:] if champ.page == "derniere" else pages
+def pages_voulues(pages: Sequence[Page], voulu: ChampAttendu | TableauAttendu) -> Sequence[Page]:
+    match voulu.page:
+        case "premiere":
+            return pages[:1]
+        case "derniere":
+            return pages[-1:]
+        case "plage":
+            return pages[voulu.page_debut - 1 : voulu.page_fin]
+        case "toutes":
+            return pages
 
 
 def dedans(mot: Mot, zone: Position) -> bool:
@@ -28,8 +34,15 @@ def dans_la_zone(mots: Sequence[Mot], zone: Position | None) -> bool:
     return dedans(mots[0].model_copy(update={"position": reperes.boite(mots)}), zone)
 
 
-def exclue(mots: Sequence[Mot], champ: ChampAttendu) -> bool:
-    return bool(mots) and any(dans_la_zone(mots, zone) for zone in champ.exclusions)
+def exclue(page: Page, mots: Sequence[Mot], champ: ChampAttendu) -> bool:
+    return bool(mots) and any(dedans_exclusion(page, mots, x) for x in champ.exclusions)
+
+
+def dedans_exclusion(page: Page, mots: Sequence[Mot], exclusion: Exclusion) -> bool:
+    if exclusion.ancre is None:
+        return dans_la_zone(mots, exclusion.zone)
+    ici = reperes.deplacer(exclusion.zone, exclusion.ancre, page)
+    return ici is not None and dans_la_zone(mots, ici)
 
 
 def restreindre(ligne: Ligne, debut: int, fin: int, zone: Position | None) -> tuple[int, int]:
@@ -42,8 +55,8 @@ def restreindre(ligne: Ligne, debut: int, fin: int, zone: Position | None) -> tu
 
 def permise(pages: Sequence[Page], page: Page, mots: Sequence[Mot], champ: ChampAttendu) -> bool:
     """Une valeur trouvée sans libellé doit aussi respecter la zone et les repères."""
-    if all(p.numero != page.numero for p in pages_du_champ(pages, champ)):
+    if all(p.numero != page.numero for p in pages_voulues(pages, champ)):
         return False
-    if exclue(mots, champ) or not dans_la_zone(mots, reperes.zone_sur(page, champ)):
+    if exclue(page, mots, champ) or not dans_la_zone(mots, reperes.zone_sur(page, champ)):
         return False
     return not champ.reperes or reperes.noter(page, mots, champ) >= 1

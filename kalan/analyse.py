@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from kalan.classement import Classeur, variantes
-from kalan.classement.regles import ClasseurRegles
+from kalan.classement.regles import INTERDIT, ClasseurRegles, interdit
 from kalan.controle.regles import Contexte, controler
 from kalan.extraction import Extracteur
 from kalan.extraction.regles import ExtracteurRegles
@@ -27,7 +27,7 @@ def analyser(
     if type_impose:
         reconnu = TypeReconnu(valeur=type_impose, score=1, modele="manuel")
     else:
-        reconnu = (classeur or ClasseurRegles()).classer(document.pages, types)
+        reconnu = _classer(document, types, classeur or ClasseurRegles())
     attendu = trouver(types, reconnu.valeur)
     if attendu and attendu.variantes:
         variante, doute = variantes.choisir(document.pages, attendu)
@@ -41,6 +41,14 @@ def analyser(
     champs = (extracteur or ExtracteurRegles()).extraire(document.pages, attendu)
     lu = document.model_copy(update={"type": reconnu, "champs": champs})
     return appliquer_controles(lu, attendu, contexte)
+
+
+def _classer(document: Document, types: Sequence[TypeAttendu], classeur: Classeur) -> TypeReconnu:
+    permis = [t for t in types if not interdit(document.pages, t)]
+    reconnu = classeur.classer(document.pages, permis)
+    if reconnu.valeur is None and len(permis) < len(types):
+        return reconnu.model_copy(update={"raison": INTERDIT})
+    return reconnu
 
 
 def appliquer_controles(

@@ -101,6 +101,36 @@ class Ancre(_Partie):
     """Place du repère sur la page où la zone a été tracée."""
 
 
+class Exclusion(_Partie):
+    """Partie de la page où ne rien chercher."""
+
+    zone: ZoneRecherche
+    ancre: Ancre | None = None
+    """Elle se déplace avec ce repère, et n'existe pas s'il n'est pas imprimé. Vide : fixe."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _ancienne_forme(cls, valeur: object) -> object:
+        """Les réglages d'avant donnent seulement la zone."""
+        return {"zone": valeur} if isinstance(valeur, list | tuple) else valeur
+
+
+PagesVoulues = Literal["toutes", "premiere", "derniere", "plage"]
+
+
+class _SurDesPages(_Partie):
+    page: PagesVoulues = "toutes"
+    page_debut: int = Field(default=1, ge=1, le=10_000)
+    page_fin: int | None = Field(default=None, ge=1, le=10_000)
+    """Pour une plage, comptée dans le document. Vide : jusqu'à la dernière page."""
+
+    @model_validator(mode="after")
+    def _plage_lisible(self) -> Self:
+        if self.page_fin is not None and self.page_fin < self.page_debut:
+            raise ValueError("La dernière page de la plage est avant la première")
+        return self
+
+
 class _Recherche(_Partie):
     pass
 
@@ -206,11 +236,15 @@ class ParGroupe(_Recherche):
     """Rang de l'élément qui donne la valeur."""
     distance: Annotated[float, Field(ge=1, le=300)] = 30
     """En millimètres, entre le premier élément et chacun des autres."""
+    minimum: int | None = Field(default=None, ge=2, le=6)
+    """Nombre d'éléments qui suffisent, avec celui qui donne la valeur. Vide : tous."""
 
     @model_validator(mode="after")
     def _utile(self) -> Self:
         if self.garde > len(self.elements):
             raise ValueError("L'élément qui donne la valeur n'existe pas dans le groupe")
+        if self.minimum is not None and self.minimum > len(self.elements):
+            raise ValueError("Le groupe a moins d'éléments que le nombre demandé")
         return self
 
 
@@ -228,19 +262,18 @@ Recherche = Annotated[
 ]
 
 
-class ChampAttendu(_Partie):
+class ChampAttendu(_SurDesPages):
     cle: Cle
     nom: Court
     genre: GenreChamp = GenreChamp.TEXTE
     libelles: list[Court] = Field(default=[], max_length=30)
     """Textes imprimés près de la valeur, en français et en anglais, du plus sûr au moins sûr."""
     cote: Cote = "auto"
-    page: Literal["toutes", "premiere", "derniere"] = "toutes"
     zone: ZoneRecherche | None = None
     """Partie de la page où la valeur se trouve. Vide : toute la page."""
     ancre: Ancre | None = None
     """La zone se déplace avec ce repère. Vide : elle reste fixe dans la page."""
-    exclusions: list[ZoneRecherche] = Field(default=[], max_length=10)
+    exclusions: list[Exclusion] = Field(default=[], max_length=10)
     """Parties de la page où ne rien chercher."""
     reperes: list[Repere] = Field(default=[], max_length=10)
     recherches: list[Recherche] = Field(default=[], max_length=10)
@@ -356,7 +389,7 @@ class ColonneAttendue(_Partie):
     obligatoire: bool = False
 
 
-class TableauAttendu(_Partie):
+class TableauAttendu(_SurDesPages):
     cle: Cle
     nom: Court
     lecture: Literal["titres", "groupe"] = "titres"
@@ -369,7 +402,6 @@ class TableauAttendu(_Partie):
     """Colonne qui ouvre une ligne dès qu'elle est remplie. Vide : Kalan regarde les nombres."""
     exceptions: list[Court] = Field(default=[], max_length=20)
     """Mots qui n'ouvrent jamais une ligne, comme une unité ou une devise."""
-    page: Literal["toutes", "premiere", "derniere"] = "toutes"
     obligatoire: bool = False
 
     @model_validator(mode="after")
